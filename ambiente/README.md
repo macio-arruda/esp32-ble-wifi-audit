@@ -72,7 +72,12 @@ A aba **BLE** do painel implementa a v0 da ideia do ESP32BLEScan (projeto de Ped
 - total de dispositivos vistos nos últimos 2 minutos, com contagem de crítico, alerta, MAC aleatório e sem nome;
 - tabela ao vivo ordenada por sinal, com a classificação por RSSI do projeto original (acima de -60 dBm crítico, -60 a -70 alerta, -70 a -90 distante, abaixo disso fraco);
 - tipo de MAC pelo bit 0x02 do primeiro byte (aleatório ou público) e fabricante pelo Company ID do Bluetooth SIG (Apple, Microsoft, Samsung, Google; os outros aparecem em hex);
+- uma coluna **Dispositivo** com o melhor palpite do tipo de aparelho, só com o anúncio e sem conectar a ninguém: nome quando anunciado, senão o tipo lido dos dados do fabricante (Apple Handoff, AirPlay, Find My, AirPods; PC/Windows; Samsung; Google) ou do serviço anunciado;
 - filtro por texto e por proximidade. Linha amarela é dispositivo novo; linha apagada não aparece há mais de 15 s.
+
+**Display e slider físico.** O OLED da placa (I2C 0x3C, biblioteca Adafruit SSD1306) mostra o corte de criticidade, quantos dispositivos estão acima dele e a temperatura. O **slider** (GPIO 39, único pino ADC1 livre junto do BLE) ajusta esse corte de -90 dBm (tudo é crítico) a -40 dBm (só o que está coladinho). O corte vai na linha JSON, então a página e o OLED usam o mesmo valor: mexer o slider reclassifica a tabela ao vivo.
+
+⚠️ Com o BLE ligado, só os pinos do bloco **ADC1** (32, 33, 34, 35, 36, 39) leem corretamente; os do ADC2 devolvem lixo. Por isso o firmware lê só esses.
 
 Fica fora da v0: a conexão GATT aos dispositivos próximos (o deep scan do original), que deixa de só escutar e passa a interagir com aparelho de terceiro, e a gravação do log em flash. A varredura com BLE exige a partição `huge_app`, que o `Makefile` e o compose já usam.
 
@@ -88,7 +93,8 @@ O manual da RoboCore fica atrás de login, então a pinagem saiu de varredura (`
 | Acelerômetro MMA8452Q | I2C `0x1D` | WHO_AM_I = `0x2A` |
 | Display OLED | I2C `0x3C` | endereço padrão de SSD1306 |
 | Microfone | GPIO 36 | inferido: oscila no meio da escala |
-| Botão e slider | a identificar | o dashboard mostra os pinos candidatos |
+| Slider (potenciômetro) | GPIO 39 | varreu 0–4095 ao mover de ponta a ponta |
+| Botão | a identificar | o dashboard mostra os pinos candidatos |
 
 ## O que já foi testado
 

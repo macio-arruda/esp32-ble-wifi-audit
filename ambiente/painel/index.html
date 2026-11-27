@@ -70,8 +70,9 @@
 <section id="aba-ble" class="escondida">
   <div class="resumo">
     <div class="card"><h2>Dispositivos</h2><div class="valor" id="ble-total">0</div><div class="sub">vistos nos últimos 2 min</div></div>
-    <div class="card"><h2>Crítico</h2><div class="valor" id="ble-critico">0</div><div class="sub">acima de -60 dBm</div></div>
-    <div class="card"><h2>Alerta</h2><div class="valor" id="ble-alerta">0</div><div class="sub">-60 a -70 dBm</div></div>
+    <div class="card ativo" id="c-corte"><h2>Corte (slider)</h2><div class="valor" id="ble-corte">-60</div><div class="sub">mexa o slider da placa</div></div>
+    <div class="card"><h2>Crítico</h2><div class="valor" id="ble-critico">0</div><div class="sub" id="sub-critico">acima do corte</div></div>
+    <div class="card"><h2>Alerta</h2><div class="valor" id="ble-alerta">0</div><div class="sub">10 dB abaixo do corte</div></div>
     <div class="card"><h2>MAC aleatório</h2><div class="valor" id="ble-aleatorio">0</div><div class="sub">celulares que trocam de endereço</div></div>
     <div class="card"><h2>Sem nome</h2><div class="valor" id="ble-semnome">0</div><div class="sub">suspeito ou beacon simples</div></div>
   </div>
@@ -82,7 +83,7 @@
   </div>
   <div class="tabela">
     <table>
-      <thead><tr><th>Proximidade</th><th>Sinal</th><th>Nome</th><th>MAC</th><th>Tipo de MAC</th><th>Fabricante</th><th>TX</th><th>Visto há</th></tr></thead>
+      <thead><tr><th>Proximidade</th><th>Sinal</th><th>Dispositivo</th><th>MAC</th><th>Tipo de MAC</th><th>Fabricante</th><th>TX</th><th>Visto há</th></tr></thead>
       <tbody id="ble-linhas"></tbody>
     </table>
   </div>
@@ -171,19 +172,41 @@
     ['aba-sensores', 'aba-ble'].forEach(id => $(id).classList.toggle('escondida', id !== b.dataset.aba));
   });
 
-  // BLE: classificação por RSSI, a mesma régua do ESP32BLEScan
+  // corte de criticidade: vem do slider físico da placa; -60 até a placa mandar o seu
+  let corte = -60;
+  // BLE: classificação por RSSI; "crítico" é acima do corte, a faixa de alerta são os 10 dB abaixo dele
   function classe(rssi) {
-    if (rssi > -60) return ['critico', 'CRÍTICO', '#ef4444'];
-    if (rssi > -70) return ['alerta', 'ALERTA', '#f59e0b'];
+    if (rssi > corte) return ['critico', 'CRÍTICO', '#ef4444'];
+    if (rssi > corte - 10) return ['alerta', 'ALERTA', '#f59e0b'];
     if (rssi > -90) return ['distante', 'INFO distante', '#60a5fa'];
     return ['fraco', 'INFO fraco', '#6b7280'];
   }
   const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  // melhor palpite do tipo de aparelho, só com o que o anúncio já traz (sem conectar a ninguém)
+  function tipo(d) {
+    if (d.nome) return esc(d.nome);
+    const md = d.md || '';
+    if (d.fab === 'Apple' && md.length >= 6) {
+      const t = md.slice(4, 6);
+      const apple = { '02': 'iBeacon', '05': 'AirDrop (iPhone/Mac)', '07': 'AirPods / acessório',
+        '09': 'AirPlay (TV / alto-falante)', '0c': 'Handoff (iPhone/Mac)', '10': 'iPhone / iPad / Mac por perto',
+        '12': 'Find My (AirTag / rastreador)', '16': 'dispositivo Apple' };
+      return apple[t] || 'dispositivo Apple';
+    }
+    if (d.fab === 'Microsoft') return 'PC / Windows';
+    if (d.fab === 'Samsung') return 'dispositivo Samsung';
+    if (d.fab === 'Google') return 'dispositivo Google';
+    const svc = { '180d': 'monitor cardíaco', '180f': 'bateria / wearable', 'fd6f': 'rastreio de contato',
+      '1826': 'equipamento de ginástica', 'fe9f': 'dispositivo Google' };
+    const s = (d.svc || '').slice(4, 8);
+    if (svc[s]) return svc[s];
+    return '<span style="color:var(--fraco)">não identificado</span>';
+  }
   function desenharBLE(lista) {
     const conta = f => lista.filter(f).length;
     $('ble-total').textContent = lista.length;
-    $('ble-critico').textContent = conta(d => d.rssi > -60);
-    $('ble-alerta').textContent = conta(d => d.rssi <= -60 && d.rssi > -70);
+    $('ble-critico').textContent = conta(d => d.rssi > corte);
+    $('ble-alerta').textContent = conta(d => d.rssi <= corte && d.rssi > corte - 10);
     $('ble-aleatorio').textContent = conta(d => d.aleatorio);
     $('ble-semnome').textContent = conta(d => !d.nome);
     const busca = $('ble-busca').value.toLowerCase();
@@ -200,7 +223,7 @@
       return `<tr class="${linha}">
         <td><span class="selo ${cls}">${rotulo}</span></td>
         <td><span class="sinal"><i style="width:${largura}%;background:${cor}"></i></span>${d.rssi} dBm</td>
-        <td>${d.nome ? esc(d.nome) : '<span style="color:var(--fraco)">não identificado</span>'}</td>
+        <td>${tipo(d)}</td>
         <td class="mac">${esc(d.addr)}</td>
         <td>${d.aleatorio ? 'aleatório (privado)' : 'público (fábrica)'}</td>
         <td>${esc(d.fab) || '–'}</td>
@@ -215,7 +238,13 @@
       const r = await (await fetch('/linhas?desde=' + ultimo)).json();
       $('estado').textContent = r.conectado ? '● conectado' : '● sem placa: ' + r.erro;
       $('estado').className = r.conectado ? 'on' : 'off';
-      if (r.sensores) desenhar(r.sensores);
+      if (r.sensores) {
+        desenhar(r.sensores);
+        if (r.sensores.corte != null) {
+          corte = r.sensores.corte;
+          $('ble-corte').textContent = corte + ' dBm';
+        }
+      }
       if (r.ble) desenharBLE(r.ble);
       for (const [id, hora, texto] of r.linhas) {
         const div = document.createElement('div');

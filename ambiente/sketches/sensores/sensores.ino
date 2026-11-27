@@ -5,9 +5,16 @@
 // Varredura BLE passiva numa tarefa à parte: uma linha {"ble":{...}} por dispositivo visto.
 // Precisa da partição huge_app (o Makefile já usa).
 #include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <BLEAdvertisedDevice.h>
+
+Adafruit_SSD1306 tela(128, 64, &Wire, -1);   // OLED I2C em 0x3C
+volatile int corteRSSI = -60;                // ajustado pelo slider, lido pela varredura BLE
+volatile int criticos = 0;                   // dispositivos acima do corte, para mostrar no OLED
+volatile int totalBLE = 0;                   // dispositivos vistos no último ciclo de varredura
 
 SemaphoreHandle_t serialLivre;   // as duas tarefas escrevem na serial; uma linha por vez
 
@@ -40,12 +47,20 @@ class AoVer : public BLEAdvertisedDeviceCallbacks {
     String mac = d.getAddress().toString();
     uint8_t primeiro = strtol(mac.substring(0, 2).c_str(), nullptr, 16);
     String nome = d.haveName() ? limpo(d.getName()) : "";
-    String fab = d.haveManufacturerData() ? fabricante(d.getManufacturerData()) : "";
-    char buf[256];
+    String dados = d.haveManufacturerData() ? d.getManufacturerData() : "";
+    String fab = fabricante(dados);
+    String md;                                   // primeiros bytes do fabricante, em hex, para a página decodificar
+    for (int i = 0; i < (int)dados.length() && i < 12; i++) {
+      char h[3]; snprintf(h, sizeof h, "%02x", (uint8_t)dados[i]); md += h;
+    }
+    String svc = d.haveServiceUUID() ? limpo(d.getServiceUUID().toString()) : "";
+    char buf[400];
     snprintf(buf, sizeof buf,
-             "{\"ble\":{\"addr\":\"%s\",\"nome\":\"%s\",\"rssi\":%d,\"aleatorio\":%s,\"fab\":\"%s\",\"tx\":%d}}",
+             "{\"ble\":{\"addr\":\"%s\",\"nome\":\"%s\",\"rssi\":%d,\"aleatorio\":%s,\"fab\":\"%s\",\"tx\":%d,"
+             "\"md\":\"%s\",\"app\":%d,\"svc\":\"%s\"}}",
              mac.c_str(), nome.c_str(), d.getRSSI(), (primeiro & 0x02) ? "true" : "false",
-             fab.c_str(), d.haveTXPower() ? d.getTXPower() : -127);
+             fab.c_str(), d.haveTXPower() ? d.getTXPower() : -127,
+             md.c_str(), d.haveAppearance() ? d.getAppearance() : 0, svc.c_str());
     linha(buf);
   }
 };
@@ -58,13 +73,18 @@ void varrerBLE(void *) {
   scan->setInterval(100);
   scan->setWindow(80);
   for (;;) {
-    scan->start(5, false);   // 5 s de varredura, cada aparelho reportado uma vez por ciclo
+    BLEScanResults *r = scan->start(5, false);   // 5 s de varredura, cada aparelho uma vez por ciclo
+    int c = 0;
+    for (int i = 0; i < r->getCount(); i++)
+      if (r->getDevice(i).getRSSI() > corteRSSI) c++;
+    criticos = c;
+    totalBLE = r->getCount();
     scan->clearResults();
   }
 }
 
 const int PINO_MIC = 36;
-const int candidatos[] = {39, 34, 35, 12, 13, 14, 15, 2, 4, 0, 5};
+const int candidatos[] = {32, 33, 34, 35, 39};  // só ADC1: os únicos pinos que leem certo com o BLE ligado
 
 void escrever(uint8_t end, uint8_t r, uint8_t v) {
   Wire.beginTransmission(end); Wire.write(r); Wire.write(v); Wire.endTransmission();
@@ -104,7 +124,22 @@ void setup() {
   escrever(0x39, 0x80, 0x07);   // APDS: liga, luz e proximidade
   escrever(0x1D, 0x2A, 0x01);   // MMA8452Q: modo ativo, ±2 g
   for (int p : candidatos) pinMode(p, INPUT);
+  tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  tela.setTextColor(SSD1306_WHITE);
   xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
+}
+
+const int PINO_SLIDER = 39;
+
+void mostrar(int corte, int total, int criticos) {   // o que aparece no display da placa
+  tela.clearDisplay();
+  tela.setTextSize(1);
+  tela.setCursor(0, 0);   tela.print("Auditoria BLE");
+  tela.setCursor(0, 14);  tela.printf("Dispositivos: %d", total);
+  tela.setCursor(0, 26);  tela.printf("Criticos: %d", criticos);
+  tela.setTextSize(2);
+  tela.setCursor(0, 44);  tela.printf("%d dBm", corte);
+  tela.display();
 }
 
 void loop() {
@@ -124,15 +159,19 @@ void loop() {
     minimo = min(minimo, v); maximo = max(maximo, v);
   }
 
+  // slider (0..4095) vira o corte de RSSI: slider no mínimo = -90 dBm (tudo), no máximo = -40 dBm (só coladinho)
+  corteRSSI = -90 + (long)analogRead(PINO_SLIDER) * 50 / 4095;
+  mostrar(corteRSSI, totalBLE, criticos);
+
   char buf[512];
   int n = snprintf(buf, sizeof buf,
                    "{\"temp\":%.1f,\"umid\":%.1f,\"luz\":%u,\"r\":%u,\"g\":%u,\"b\":%u,\"prox\":%u,"
-                   "\"ax\":%.2f,\"ay\":%.2f,\"az\":%.2f,\"som\":%d,\"pinos\":{",
+                   "\"ax\":%.2f,\"ay\":%.2f,\"az\":%.2f,\"som\":%d,\"corte\":%d,\"pinos\":{",
                    temp, umid, apds16(0x94), apds16(0x96), apds16(0x98), apds16(0x9A), prox,
-                   eixo(a), eixo(a + 2), eixo(a + 4), maximo - minimo);
+                   eixo(a), eixo(a + 2), eixo(a + 4), maximo - minimo, corteRSSI);
   bool primeiro = true;
   for (int p : candidatos) {
-    int v = (p == 0 || p == 5) ? digitalRead(p) * 4095 : analogRead(p);
+    int v = analogRead(p);
     n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, v);
     primeiro = false;
   }
