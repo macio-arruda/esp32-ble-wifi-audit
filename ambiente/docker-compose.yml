@@ -1,0 +1,19 @@
+# Sobe a toolchain do ESP32. Sem argumento, compila sketches/$SKETCH (padrão: ola).
+#   docker compose build                       constrói a imagem (uma vez)
+#   docker compose run --rm esp32              compila o sketch
+#   docker compose run --rm esp32 bash         terminal dentro do container
+services:
+  esp32:
+    build: .
+    image: mpes-esp32
+    working_dir: /work
+    volumes:
+      - .:/work
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      SKETCH: ${SKETCH:-ola}
+      FQBN: ${FQBN:-esp32:esp32:esp32}
+    stdin_open: true
+    tty: true
+    command: sh -c 'arduino-cli compile --fqbn "$$FQBN" --output-dir "build/$$SKETCH" "sketches/$$SKETCH"'

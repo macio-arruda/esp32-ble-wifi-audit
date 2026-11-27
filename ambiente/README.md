@@ -1,6 +1,6 @@
 # Ambiente do ESP32 · BlackBoard Wisdom
 
-Ambiente para compilar e gravar código na **RoboCore BlackBoard Wisdom** (ESP32) sem IDE. Toda a toolchain roda num container Docker: `arduino-cli`, core `esp32` 3.0.7, `esptool` 4.8.1 e `pyserial`. Os sketches são `.ino` comuns, os mesmos dos tutoriais da RoboCore, e podem ser editados em qualquer editor.
+Ambiente para compilar e gravar código na **RoboCore BlackBoard Wisdom** (ESP32) sem IDE. Toda a toolchain roda num container Docker, com `docker-compose.yml` pronto: `arduino-cli`, core `esp32` 3.0.7, `esptool` 4.8.1 e `pyserial`. Os sketches são `.ino` comuns, os mesmos dos tutoriais da RoboCore, e podem ser editados em qualquer editor.
 
 ## Pré-requisitos
 
@@ -12,10 +12,21 @@ Ambiente para compilar e gravar código na **RoboCore BlackBoard Wisdom** (ESP32
 
 No macOS o Docker roda dentro de uma VM e não enxerga a porta USB da placa. A gravação e o monitor passam por uma ponte RFC 2217: um processo pequeno no Mac publica a porta USB na rede local (porta 4000), e o container fala com ela por `host.docker.internal`. No Linux daria para passar o dispositivo direto com `--device`, mas a ponte funciona nos dois.
 
-## Uso
+## Uso com Docker Compose
 
 ```bash
-make imagem                 # uma vez; a imagem fica com ~7 GB, porque o core traz toolchain de todos os chips ESP32
+docker compose build                        # uma vez; a imagem fica com ~7 GB, porque o core traz toolchain de todos os chips ESP32
+docker compose run --rm esp32               # compila sketches/ola
+SKETCH=sensores docker compose run --rm esp32   # compila outro sketch
+docker compose run --rm esp32 bash          # terminal dentro do container
+```
+
+## Uso com make (inclui gravar e monitor)
+
+O `Makefile` chama o mesmo `docker compose` por baixo e soma a ponte, a gravação e o monitor.
+
+```bash
+make imagem                 # o mesmo que docker compose build
 make compilar               # compila sketches/ola
 make portas                 # com a placa plugada, mostra a porta (ex.: /dev/cu.usbserial-110)
 make ponte                  # num terminal separado, deixar rodando
