@@ -1,114 +1,125 @@
-# Ambiente do ESP32 · BlackBoard Wisdom
+# Painel da BlackBoard Wisdom
 
-Ambiente para compilar e gravar código na **RoboCore BlackBoard Wisdom** (ESP32) sem IDE. Toda a toolchain roda num container Docker, com `docker-compose.yml` pronto: `arduino-cli`, core `esp32` 3.0.7, `esptool` 4.8.1 e `pyserial`. Os sketches são `.ino` comuns, os mesmos dos tutoriais da RoboCore, e podem ser editados em qualquer editor.
+Ambiente que compila e grava código na **RoboCore BlackBoard Wisdom** (ESP32) sem IDE, e um painel web que mostra, ao vivo, os sensores da placa, uma varredura Bluetooth (BLE) e uma varredura Wi-Fi com checagem passiva de segurança. Toda a toolchain roda em Docker, e o painel é um segundo container.
 
-## Pré-requisitos
+Este é o trabalho da disciplina de **Interoperabilidade** (MPES 2026.2, Grupo 4), e junta num só exemplo o que o módulo trata: um dispositivo embarcado conversando com um serviço web, nos dois sentidos.
 
-- Docker (Docker Desktop, Colima ou OrbStack)
-- `make`
-- [`uv`](https://docs.astral.sh/uv/), só para a ponte serial no Mac (`brew install uv`)
+## O que o painel faz
 
-## Por que existe uma ponte serial
+- **Sensores:** temperatura, umidade, luz com a cor percebida, proximidade, som e acelerômetro, cada um com um gráfico de histórico.
+- **BLE:** lista os dispositivos Bluetooth por perto, com o tipo de aparelho deduzido do anúncio (iPhone, AirPods, PC, etc.), classificação por proximidade e um alerta de privacidade para endereços rastreáveis.
+- **Wi-Fi:** lista as redes por perto e faz uma checagem passiva de segurança, marcando redes abertas e WEP como risco.
+- **Slider físico:** ajusta ao vivo o corte de RSSI que separa o que é crítico.
+- **Display OLED:** acompanha a aba aberta no navegador. Trocar de aba na página muda o que a placa mostra.
 
-No macOS o Docker roda dentro de uma VM e não enxerga a porta USB da placa. A gravação e o monitor passam por uma ponte RFC 2217: um processo pequeno no Mac publica a porta USB na rede local (porta 4000), e o container fala com ela por `host.docker.internal`. No Linux daria para passar o dispositivo direto com `--device`, mas a ponte funciona nos dois.
+Tudo é passivo: o firmware só escuta o que os aparelhos já anunciam. Nunca conecta, nunca ataca.
 
-## Uso com Docker Compose
+## Arquitetura
 
-```bash
-docker compose build                        # uma vez; a imagem fica com ~7 GB, porque o core traz toolchain de todos os chips ESP32
-docker compose run --rm esp32               # compila sketches/ola
-SKETCH=sensores docker compose run --rm esp32   # compila outro sketch
-docker compose run --rm esp32 bash          # terminal dentro do container
+```mermaid
+flowchart LR
+    subgraph placa["BlackBoard Wisdom (ESP32)"]
+        sens["Sensores I2C<br/>temp, umidade, luz,<br/>gestos, acelerometro"]
+        slider["Slider (GPIO 39)"]
+        oled["Display OLED (I2C)"]
+        radios["Radio: BLE + Wi-Fi<br/>(varredura alternada)"]
+    end
+
+    subgraph mac["Seu Mac"]
+        ponte["Ponte serial<br/>ponte.sh (RFC2217)"]
+        subgraph docker["Docker"]
+            tool["Toolchain<br/>arduino-cli + esptool"]
+            srv["Painel<br/>servidor.py :8080"]
+        end
+        nav["Navegador<br/>dashboard"]
+    end
+
+    placa -- "USB (serial 115200)" --> ponte
+    tool -. "grava o firmware" .-> placa
+    ponte <-- "TCP 4000" --> srv
+    srv -- "estado em JSON (HTTP)" --> nav
+    nav -- "POST /modo (aba aberta)" --> srv
+    srv -- "MODO: na serial" --> ponte
 ```
 
-## Uso com make (inclui gravar e monitor)
+**Fluxo dos dados:** o firmware lê os sensores e varre BLE e Wi-Fi, imprimindo uma linha JSON por evento na serial USB. A `ponte.sh`, no Mac, publica essa serial como uma porta de rede (RFC2217), porque o Docker não enxerga a USB direto. O `servidor.py`, dentro do container, lê essas linhas, acumula o estado e serve o dashboard. O navegador busca o estado e desenha. Quando o usuário troca de aba, a página faz um `POST /modo`, o servidor escreve `MODO:...` de volta na serial, e o firmware muda o display: a interoperabilidade acontece nos dois sentidos.
 
-O `Makefile` chama o mesmo `docker compose` por baixo e soma a ponte, a gravação e o monitor.
-
-```bash
-make imagem                 # o mesmo que docker compose build
-make compilar               # compila sketches/ola
-make portas                 # com a placa plugada, mostra a porta (ex.: /dev/cu.usbserial-110)
-make ponte                  # num terminal separado, deixar rodando
-make gravar                 # grava o último build na placa
-make monitor                # abre a serial (sair com Ctrl+])
-```
-
-Para outro sketch, crie `sketches/<nome>/<nome>.ino` e passe `SKETCH=<nome>`:
-
-```bash
-make compilar SKETCH=sensores
-make gravar SKETCH=sensores
-```
-
-## Painel web
-
-Um segundo container serve um dashboard dos sensores em `http://localhost:8080`. Com o sketch `sensores` gravado, cada sensor vira um card que acende quando capta algo. Linhas da serial que não são JSON vão para o log no fim da página. Precisa da ponte rodando.
-
-```bash
-make compilar SKETCH=sensores
-make gravar SKETCH=sensores
-```
-
-```bash
-make painel                 # ou: docker compose up -d painel
-docker compose stop painel  # para desligar
-```
-
-A ponte atende um cliente por vez. O `make gravar` pausa o painel enquanto grava e religa no fim. Para usar o `make monitor`, desligue o painel antes.
-
-Se `make ponte` não achar a placa sozinho, passe a porta: `make ponte PORTA=/dev/cu.usbserial-110`.
-
-Bibliotecas (por exemplo, a do display OLED) ficam em `.arduino/`, fora do Git:
-
-```bash
-make lib LIB="Adafruit SSD1306"
-```
-
-## Aba BLE: v0 do ESP32BLEScan
-
-A aba **BLE** do painel implementa a v0 da ideia do ESP32BLEScan (projeto de Pedro Liberal e colegas, disciplina de Algoritmos e Estruturas de Dados). O firmware `sensores` varre BLE numa tarefa à parte, em ciclos de 5 s, e manda uma linha `{"ble":{...}}` por dispositivo. A página mostra:
-
-- total de dispositivos vistos nos últimos 2 minutos, com contagem de crítico, alerta, MAC aleatório e sem nome;
-- tabela ao vivo ordenada por sinal, com a classificação por RSSI do projeto original (acima de -60 dBm crítico, -60 a -70 alerta, -70 a -90 distante, abaixo disso fraco);
-- tipo de MAC pelo bit 0x02 do primeiro byte (aleatório ou público) e fabricante pelo Company ID do Bluetooth SIG (Apple, Microsoft, Samsung, Google; os outros aparecem em hex);
-- uma coluna **Dispositivo** com o melhor palpite do tipo de aparelho, só com o anúncio e sem conectar a ninguém: nome quando anunciado, senão o tipo lido dos dados do fabricante (Apple Handoff, AirPlay, Find My, AirPods; PC/Windows; Samsung; Google) ou do serviço anunciado;
-- filtro por texto e por proximidade. Linha amarela é dispositivo novo; linha apagada não aparece há mais de 15 s.
-
-**Display e slider físico.** O OLED da placa (I2C 0x3C, biblioteca Adafruit SSD1306) mostra o corte de criticidade, quantos dispositivos estão acima dele e a temperatura. O **slider** (GPIO 39, único pino ADC1 livre junto do BLE) ajusta esse corte de -90 dBm (tudo é crítico) a -40 dBm (só o que está coladinho). O corte vai na linha JSON, então a página e o OLED usam o mesmo valor: mexer o slider reclassifica a tabela ao vivo.
-
-⚠️ Com o BLE ligado, só os pinos do bloco **ADC1** (32, 33, 34, 35, 36, 39) leem corretamente; os do ADC2 devolvem lixo. Por isso o firmware lê só esses.
-
-Fica fora da v0: a conexão GATT aos dispositivos próximos (o deep scan do original), que deixa de só escutar e passa a interagir com aparelho de terceiro, e a gravação do log em flash. A varredura com BLE exige a partição `huge_app`, que o `Makefile` e o compose já usam.
-
-## Pinagem descoberta na placa
+## Hardware e pinagem
 
 O manual da RoboCore fica atrás de login, então a pinagem saiu de varredura (`sketches/descobrir`).
 
 | Componente | Onde | Como foi confirmado |
 |---|---|---|
 | Barramento I2C | SDA 21, SCL 22 | varredura |
-| Temperatura e umidade HTU21D (ou Si7021) | I2C `0x40` | registrador de usuário = `0x02` |
-| Gestos, luz RGB e proximidade APDS-9960 | I2C `0x39` | ID = `0xAB` |
-| Acelerômetro MMA8452Q | I2C `0x1D` | WHO_AM_I = `0x2A` |
-| Display OLED | I2C `0x3C` | endereço padrão de SSD1306 |
-| Microfone | GPIO 36 | inferido: oscila no meio da escala |
-| Slider (potenciômetro) | GPIO 39 | varreu 0–4095 ao mover de ponta a ponta |
-| Botão | a identificar | o dashboard mostra os pinos candidatos |
+| Temperatura e umidade HTU21D | I2C `0x40` | registrador de usuário |
+| Gestos, luz RGB e proximidade APDS-9960 | I2C `0x39` | ID `0xAB` |
+| Acelerômetro MMA8452Q | I2C `0x1D` | WHO_AM_I `0x2A` |
+| Display OLED SSD1306 | I2C `0x3C` | endereço padrão |
+| Microfone | GPIO 36 | oscila no meio da escala |
+| Slider (potenciômetro) | GPIO 39 | varreu 0 a 4095 ao mover |
+| Botão | a identificar | o painel mostra os pinos candidatos |
 
-## O que já foi testado
+Com o rádio (BLE ou Wi-Fi) ligado, só os pinos do bloco **ADC1** (32, 33, 34, 35, 36, 39) leem corretamente. Os do ADC2 devolvem lixo, por isso o firmware lê só esses.
 
-- Imagem construída e `sketches/ola` compilado (Mac M-series, Colima).
-- Rota do container até a ponte no host.
-- Leitura dos sensores I2C na placa real, com o dashboard.
-- Gravação e leitura da serial na placa real (CP2102N em `/dev/cu.usbserial-1140`), inclusive pelo painel.
-- A serial abre com DTR e RTS desligados: ligados, eles seguram o ESP32 em reset e nada aparece.
+## Bibliotecas e ferramentas
 
-## Variáveis
+| Peça | Para quê |
+|---|---|
+| `arduino-cli` + core `esp32` 3.0.7 | compilar e gravar sem IDE |
+| `esptool` | gravar o binário na placa |
+| Adafruit SSD1306 + GFX | escrever no display OLED |
+| `BLEDevice` / `BLEScan` (core ESP32) | varredura Bluetooth |
+| `WiFi.h` (core ESP32) | varredura de redes Wi-Fi |
+| Python padrão (`http.server`, `pyserial`) | o painel, sem framework |
+| Docker + Docker Compose | isolar a toolchain e o painel |
+| `uv` | rodar a ponte serial no Mac |
 
-| Variável | Padrão | Para quê |
-|---|---|---|
-| `SKETCH` | `ola` | pasta dentro de `sketches/` |
-| `FQBN` | `esp32:esp32:esp32:PartitionScheme=huge_app` | ESP32 Dev Module com partição grande, por causa do BLE |
-| `PORTA` | primeira `/dev/cu.usbserial-*` | porta USB da placa no Mac |
-| `PONTE` | `rfc2217://host.docker.internal:4000?ign_set_control` | endereço da ponte visto do container |
+O painel não usa nenhuma biblioteca de front: HTML, CSS e JavaScript puros, com os gráficos desenhados em SVG na mão.
+
+## Como rodar
+
+Pré-requisitos: Docker, `make` e `uv` (`brew install uv`).
+
+```bash
+docker compose build          # monta a toolchain (uma vez; a imagem fica com ~7 GB)
+make compilar SKETCH=sensores # compila o firmware
+```
+
+Com a placa plugada, em um terminal:
+
+```bash
+make ponte                    # publica a serial da placa; deixar rodando
+```
+
+Em outro terminal:
+
+```bash
+make gravar SKETCH=sensores   # grava o firmware na placa
+make painel                   # sobe o dashboard
+```
+
+Abra `http://localhost:8080`. A ponte se religa sozinha se a placa for desconectada e conectada de novo.
+
+Outros alvos: `make monitor` abre a serial crua, `make portas` lista as portas USB, `make lib LIB="..."` instala uma biblioteca Arduino.
+
+## Estrutura
+
+```
+interoperabilidade/ambiente/
+├── Dockerfile            # imagem da toolchain ESP32
+├── docker-compose.yml    # toolchain + painel
+├── Makefile              # compilar, gravar, ponte, painel, monitor
+├── ponte.sh              # ponte serial do Mac, com religacao automatica
+├── sketches/
+│   ├── sensores/         # firmware principal (sensores + BLE + Wi-Fi + OLED)
+│   └── descobrir/        # varredura que achou a pinagem
+└── painel/
+    ├── servidor.py       # le a serial e serve o dashboard
+    └── index.html        # o dashboard (HTML, CSS e JS puros)
+```
+
+## Limites e cuidados
+
+- A varredura Wi-Fi e a BLE dividem o mesmo rádio, então o firmware as alterna: nunca roda as duas ao mesmo tempo.
+- A verificação de segurança é passiva e serve para aprender a ler o que os aparelhos anunciam. Nada aqui invade, conecta ou desliga dispositivo de ninguém.
+- A chave dos tutoriais da RoboCore e qualquer dado pessoal não entram no repositório.

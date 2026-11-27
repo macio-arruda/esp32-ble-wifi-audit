@@ -5,6 +5,7 @@
 // Varredura BLE passiva numa tarefa à parte: uma linha {"ble":{...}} por dispositivo visto.
 // Precisa da partição huge_app (o Makefile já usa).
 #include <Wire.h>
+#include <WiFi.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <BLEDevice.h>
@@ -15,6 +16,10 @@ Adafruit_SSD1306 tela(128, 64, &Wire, -1);   // OLED I2C em 0x3C
 volatile int corteRSSI = -60;                // ajustado pelo slider, lido pela varredura BLE
 volatile int criticos = 0;                   // dispositivos acima do corte, para mostrar no OLED
 volatile int totalBLE = 0;                   // dispositivos vistos no último ciclo de varredura
+volatile int totalWiFi = 0;                  // redes Wi-Fi do último ciclo
+volatile int inseguras = 0;                  // redes abertas ou WEP
+volatile float ultTemp = 0, ultUmid = 0;     // últimas leituras, para a tela de sensores
+volatile int modoTela = 1;                   // 0 sensores, 1 BLE, 2 Wi-Fi: a página escolhe pela aba
 
 SemaphoreHandle_t serialLivre;   // as duas tarefas escrevem na serial; uma linha por vez
 
@@ -65,6 +70,24 @@ class AoVer : public BLEAdvertisedDeviceCallbacks {
   }
 };
 
+void varrerWiFi() {   // uma passada de varredura Wi-Fi: uma linha {"wifi":{...}} por rede
+  int n = WiFi.scanNetworks();
+  int inseg = 0;
+  for (int i = 0; i < n; i++) {
+    int enc = (int)WiFi.encryptionType(i);
+    if (enc == WIFI_AUTH_OPEN || enc == WIFI_AUTH_WEP) inseg++;
+    char buf[200];
+    snprintf(buf, sizeof buf,
+             "{\"wifi\":{\"ssid\":\"%s\",\"rssi\":%d,\"canal\":%d,\"enc\":%d,\"bssid\":\"%s\"}}",
+             limpo(WiFi.SSID(i)).c_str(), WiFi.RSSI(i), WiFi.channel(i),
+             enc, WiFi.BSSIDstr(i).c_str());
+    linha(buf);
+  }
+  totalWiFi = n;
+  inseguras = inseg;
+  WiFi.scanDelete();
+}
+
 void varrerBLE(void *) {
   BLEDevice::init("");
   BLEScan *scan = BLEDevice::getScan();
@@ -72,7 +95,11 @@ void varrerBLE(void *) {
   scan->setActiveScan(true);
   scan->setInterval(100);
   scan->setWindow(80);
+  WiFi.mode(WIFI_STA);           // só para varrer; nunca conecta a nada
+  WiFi.disconnect();
+  int ciclo = 0;
   for (;;) {
+    if (++ciclo % 3 == 0) varrerWiFi();          // Wi-Fi a cada 3 ciclos, nunca junto do BLE (um rádio só)
     BLEScanResults *r = scan->start(5, false);   // 5 s de varredura, cada aparelho uma vez por ciclo
     int c = 0;
     for (int i = 0; i < r->getCount(); i++)
@@ -118,6 +145,7 @@ float eixo(uint8_t *b) {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTimeout(30);        // leitura de comando não bloqueia o loop
   serialLivre = xSemaphoreCreateMutex();
   Wire.begin(21, 22);
   escrever(0x39, 0x8F, 0x01);   // APDS: ganho de luz 4x
@@ -131,15 +159,39 @@ void setup() {
 
 const int PINO_SLIDER = 39;
 
-void mostrar(int corte, int total, int criticos) {   // o que aparece no display da placa
+void mostrar() {   // o display acompanha a aba aberta na página (modoTela)
   tela.clearDisplay();
   tela.setTextSize(1);
-  tela.setCursor(0, 0);   tela.print("Auditoria BLE");
-  tela.setCursor(0, 14);  tela.printf("Dispositivos: %d", total);
-  tela.setCursor(0, 26);  tela.printf("Criticos: %d", criticos);
-  tela.setTextSize(2);
-  tela.setCursor(0, 44);  tela.printf("%d dBm", corte);
+  if (modoTela == 0) {                 // Sensores
+    tela.setCursor(0, 0);  tela.print("Sensores");
+    tela.setTextSize(2);
+    tela.setCursor(0, 22); tela.printf("%.1f C", ultTemp);
+    tela.setCursor(0, 46); tela.printf("%.0f %% umid", ultUmid);
+  } else if (modoTela == 2) {          // Wi-Fi
+    tela.setCursor(0, 0);  tela.print("Redes Wi-Fi");
+    tela.setCursor(0, 16); tela.printf("Redes: %d", totalWiFi);
+    tela.setTextSize(2);
+    tela.setCursor(0, 36); tela.printf("%d inseg.", inseguras);
+  } else {                             // BLE
+    tela.setCursor(0, 0);  tela.print("Auditoria BLE");
+    tela.setCursor(0, 14); tela.printf("Dispositivos: %d", totalBLE);
+    tela.setCursor(0, 26); tela.printf("Criticos: %d", criticos);
+    tela.setTextSize(2);
+    tela.setCursor(0, 44); tela.printf("%d dBm", corteRSSI);
+  }
   tela.display();
+}
+
+void lerComando() {   // a página manda "MODO:sensores|ble|wifi" pela serial
+  while (Serial.available()) {
+    String c = Serial.readStringUntil('\n');
+    if (c.startsWith("MODO:")) {
+      String m = c.substring(5); m.trim();
+      if (m == "sensores") modoTela = 0;
+      else if (m == "ble") modoTela = 1;
+      else if (m == "wifi") modoTela = 2;
+    }
+  }
 }
 
 void loop() {
@@ -161,7 +213,9 @@ void loop() {
 
   // slider (0..4095) vira o corte de RSSI: slider no mínimo = -90 dBm (tudo), no máximo = -40 dBm (só coladinho)
   corteRSSI = -90 + (long)analogRead(PINO_SLIDER) * 50 / 4095;
-  mostrar(corteRSSI, totalBLE, criticos);
+  ultTemp = temp; ultUmid = umid;
+  lerComando();
+  mostrar();
 
   char buf[512];
   int n = snprintf(buf, sizeof buf,

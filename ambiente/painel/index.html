@@ -59,6 +59,11 @@
   summary { cursor: pointer; color: var(--fraco); }
   #log { font-family: ui-monospace, monospace; font-size: 13px; max-height: 220px; overflow-y: auto; margin-top: 8px; color: var(--fraco); }
 
+  .spark { width: 100%; height: 40px; margin-top: 12px; display: block; }
+  .grafico { grid-column: span 2; }
+  .grafico .spark { height: 90px; }
+  .linha-topo { display: flex; align-items: baseline; gap: 10px; }
+  .linha-topo .valor { font-size: 32px; }
   .escondida { display: none !important; }
   .resumo { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; margin-bottom: 20px; }
   .resumo .valor { font-size: 34px; }
@@ -95,6 +100,7 @@
     <nav>
       <button class="atual" data-aba="aba-sensores"><span class="ico">🎛️</span> Sensores</button>
       <button data-aba="aba-ble"><span class="ico">📡</span> BLE</button>
+      <button data-aba="aba-wifi"><span class="ico">📶</span> Wi-Fi</button>
     </nav>
     <div class="rodape"><span class="pisca" id="pisca"></span><span id="estado-lado">conectando...</span><div class="sub" style="margin-top:6px">BlackBoard Wisdom · ao vivo</div></div>
   </aside>
@@ -110,11 +116,11 @@
 
     <section id="aba-ble" class="escondida">
       <div class="resumo">
-        <div class="card"><h2>Dispositivos</h2><div class="valor" id="ble-total">0</div><div class="sub">vistos nos últimos 2 min</div></div>
+        <div class="card grafico"><h2>Dispositivos ao longo do tempo</h2><div class="linha-topo"><div class="valor" id="ble-total">0</div><div class="sub">vistos nos últimos 2 min</div></div><div class="spark" id="sp-ble"></div></div>
         <div class="card ativo" id="c-corte"><h2>Corte (slider)</h2><div class="valor" id="ble-corte">-60</div><div class="sub">mexa o slider da placa</div></div>
         <div class="card"><h2>Crítico</h2><div class="valor" id="ble-critico">0</div><div class="sub" id="sub-critico">acima do corte</div></div>
         <div class="card"><h2>Alerta</h2><div class="valor" id="ble-alerta">0</div><div class="sub">10 dB abaixo do corte</div></div>
-        <div class="card"><h2>MAC aleatório</h2><div class="valor" id="ble-aleatorio">0</div><div class="sub">celulares que trocam de endereço</div></div>
+        <div class="card" id="c-rastreavel"><h2>Rastreáveis</h2><div class="valor" id="ble-rastreavel">0</div><div class="sub">MAC público fixo: dá para seguir</div></div>
         <div class="card"><h2>Sem nome</h2><div class="valor" id="ble-semnome">0</div><div class="sub">suspeito ou beacon simples</div></div>
       </div>
       <div class="filtros">
@@ -130,12 +136,33 @@
       </div>
     </section>
 
+    <section id="aba-wifi" class="escondida">
+      <div class="resumo">
+        <div class="card grafico"><h2>Redes ao longo do tempo</h2><div class="linha-topo"><div class="valor" id="wifi-total">0</div><div class="sub">no alcance da placa</div></div><div class="spark" id="sp-wifi"></div></div>
+        <div class="card" id="c-wifi-inseg"><h2>Inseguras</h2><div class="valor" id="wifi-inseg">0</div><div class="sub">abertas ou WEP</div></div>
+        <div class="card"><h2>Abertas</h2><div class="valor" id="wifi-aberta">0</div><div class="sub">sem senha</div></div>
+        <div class="card"><h2>WPA2 ou melhor</h2><div class="valor" id="wifi-forte">0</div><div class="sub">protegidas</div></div>
+        <div class="card"><h2>Canal mais cheio</h2><div class="valor" id="wifi-canal">–</div><div class="sub">onde há mais disputa</div></div>
+      </div>
+      <div class="filtros">
+        <input type="search" id="wifi-busca" placeholder="filtrar por nome da rede">
+        <label><input type="checkbox" id="wifi-inseguras"> só inseguras</label>
+        <span id="wifi-mostrando"></span>
+      </div>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>Risco</th><th>Sinal</th><th>Rede (SSID)</th><th>Segurança</th><th>Canal</th><th>BSSID</th><th>Visto há</th></tr></thead>
+          <tbody id="wifi-linhas"></tbody>
+        </table>
+      </div>
+    </section>
+
     <div id="aba-sensores" class="grade">
-      <section class="card" id="c-temp"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div></section>
-      <section class="card" id="c-umid"><h2>Umidade</h2><div class="valor"><span id="umid">–</span><small> %</small></div><div class="barra"><i id="b-umid"></i></div></section>
-      <section class="card" id="c-luz"><h2>Luz</h2><div class="valor" id="luz">–</div><div class="barra"><i id="b-luz"></i></div><div id="cor"></div><div class="sub">cor percebida pelo sensor</div></section>
+      <section class="card" id="c-temp"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div><div class="spark" id="sp-temp"></div></section>
+      <section class="card" id="c-umid"><h2>Umidade</h2><div class="valor"><span id="umid">–</span><small> %</small></div><div class="spark" id="sp-umid"></div></section>
+      <section class="card" id="c-luz"><h2>Luz</h2><div class="valor" id="luz">–</div><div class="spark" id="sp-luz"></div><div id="cor"></div><div class="sub">cor percebida pelo sensor</div></section>
       <section class="card" id="c-prox"><h2>Proximidade</h2><div class="valor" id="prox">–</div><div class="barra"><i id="b-prox"></i></div><div class="sub" id="prox-txt">aproxime a mão do sensor de gestos</div></section>
-      <section class="card" id="c-som"><h2>Som</h2><div class="valor" id="som">–</div><div class="barra"><i id="b-som"></i></div><div class="sub">bata palma perto do microfone</div></section>
+      <section class="card" id="c-som"><h2>Som</h2><div class="valor" id="som">–</div><div class="spark" id="sp-som"></div><div class="sub">bata palma perto do microfone</div></section>
       <section class="card" id="c-acc"><h2>Acelerômetro (g)</h2>
         <div class="eixo">X<div class="centro"><i id="b-ax"></i></div><span id="ax">–</span></div>
         <div class="eixo">Y<div class="centro"><i id="b-ay"></i></div><span id="ay">–</span></div>
@@ -172,12 +199,11 @@
 
   function desenhar(s) {
     if (s.temp != null) $('temp').textContent = s.temp.toFixed(1);
-    if (s.umid != null) { $('umid').textContent = s.umid.toFixed(0); $('b-umid').style.width = pct(s.umid, 100); }
+    if (s.umid != null) $('umid').textContent = s.umid.toFixed(0);
     captou('temp', s.temp, 0.4, $('c-temp'));
     captou('umid', s.umid, 2, $('c-umid'));
 
     $('luz').textContent = s.luz;
-    $('b-luz').style.width = pct(Math.log10(1 + s.luz), 4);
     const m = Math.max(s.r, s.g, s.b, 1);
     $('cor').style.background = `rgb(${s.r / m * 255 | 0}, ${s.g / m * 255 | 0}, ${s.b / m * 255 | 0})`;
     captou('luz', Math.log10(1 + s.luz) * 100, 15, $('c-luz'));
@@ -188,7 +214,6 @@
     captou('prox', s.prox, 20, $('c-prox'));
 
     $('som').textContent = s.som;
-    $('b-som').style.width = pct(s.som, 2000);
     captou('som', s.som, 250, $('c-som'));
 
     eixo('ax', s.ax); eixo('ay', s.ay); eixo('az', s.az);
@@ -212,13 +237,18 @@
 
   // abas
   const titulos = { 'aba-sensores': ['Sensores', 'Leituras da BlackBoard Wisdom, atualizadas ao vivo.'],
-                    'aba-ble': ['Auditoria BLE', 'Dispositivos Bluetooth por perto, com o corte vindo do slider da placa.'] };
-  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('atual', x === b));
-    ['aba-sensores', 'aba-ble'].forEach(id => $(id).classList.toggle('escondida', id !== b.dataset.aba));
-    $('titulo').textContent = titulos[b.dataset.aba][0];
-    $('subtitulo').textContent = titulos[b.dataset.aba][1];
-  });
+                    'aba-ble': ['Auditoria BLE', 'Dispositivos Bluetooth por perto, com o corte vindo do slider da placa.'],
+                    'aba-wifi': ['Redes Wi-Fi', 'Redes por perto e uma checagem passiva de segurança, só pelo que elas anunciam.'] };
+  function abrirAba(aba) {
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('atual', x.dataset.aba === aba));
+    ['aba-sensores', 'aba-ble', 'aba-wifi'].forEach(id => $(id).classList.toggle('escondida', id !== aba));
+    $('titulo').textContent = titulos[aba][0];
+    $('subtitulo').textContent = titulos[aba][1];
+    // avisa a placa qual aba está aberta, para o OLED acompanhar
+    fetch('/modo', { method: 'POST', body: aba.replace('aba-', '') }).catch(() => {});
+  }
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => abrirAba(b.dataset.aba));
+  abrirAba('aba-sensores');
 
   // corte de criticidade: vem do slider físico da placa; -60 até a placa mandar o seu
   let corte = -60;
@@ -255,7 +285,8 @@
     $('ble-total').textContent = lista.length;
     $('ble-critico').textContent = conta(d => d.rssi > corte);
     $('ble-alerta').textContent = conta(d => d.rssi <= corte && d.rssi > corte - 10);
-    $('ble-aleatorio').textContent = conta(d => d.aleatorio);
+    $('ble-rastreavel').textContent = conta(d => !d.aleatorio);
+    $('c-rastreavel').classList.toggle('ativo', conta(d => !d.aleatorio) > 0);
     $('ble-semnome').textContent = conta(d => !d.nome);
     const busca = $('ble-busca').value.toLowerCase();
     const visiveis = lista
@@ -273,10 +304,53 @@
         <td><span class="sinal"><i style="width:${largura}%;background:${cor}"></i></span>${d.rssi} dBm</td>
         <td>${tipo(d)}</td>
         <td class="mac">${esc(d.addr)}</td>
-        <td>${d.aleatorio ? 'aleatório (privado)' : 'público (fábrica)'}</td>
+        <td>${d.aleatorio ? 'aleatório (privado)' : '<span style="color:#c0392b">público (rastreável)</span>'}</td>
         <td>${esc(d.fab) || '–'}</td>
         <td>${d.tx === -127 ? '–' : d.tx + ' dBm'}</td>
         <td>${d.ha} s</td></tr>`;
+    }).join('');
+  }
+
+  // Wi-Fi: tradução do tipo de segurança e checagem passiva de risco (só pelo que a rede anuncia)
+  const seguranca = ['Aberta', 'WEP', 'WPA', 'WPA2', 'WPA / WPA2', 'WPA2 empresa', 'WPA3', 'WPA2 / WPA3', 'WAPI', 'OWE'];
+  function risco(enc) {
+    if (enc === 0) return ['critico', 'ABERTA', 'sem senha: qualquer um entra e vê o tráfego'];
+    if (enc === 1) return ['critico', 'WEP', 'criptografia quebrada há anos'];
+    if (enc === 2 || enc === 4) return ['alerta', 'FRACA', 'protocolo WPA antigo (TKIP)'];
+    if (enc === 9) return ['distante', 'ABERTA CIFRADA', 'sem senha, mas o tráfego vai cifrado (OWE)'];
+    return ['ok', 'OK', ''];
+  }
+  function desenharWifi(lista) {
+    const insegura = w => w.enc === 0 || w.enc === 1;
+    $('wifi-total').textContent = lista.length;
+    $('wifi-inseg').textContent = lista.filter(insegura).length;
+    $('wifi-aberta').textContent = lista.filter(w => w.enc === 0).length;
+    $('wifi-forte').textContent = lista.filter(w => w.enc >= 3 && w.enc !== 4).length;
+    $('c-wifi-inseg').classList.toggle('ativo', lista.some(insegura));
+    const porCanal = {};
+    lista.forEach(w => porCanal[w.canal] = (porCanal[w.canal] || 0) + 1);
+    const cheio = Object.entries(porCanal).sort((a, b) => b[1] - a[1])[0];
+    $('wifi-canal').textContent = cheio ? cheio[0] : '–';
+    const busca = $('wifi-busca').value.toLowerCase();
+    const visiveis = lista
+      .filter(w => !$('wifi-inseguras').checked || insegura(w))
+      .filter(w => !busca || (w.ssid || '').toLowerCase().includes(busca))
+      .sort((a, b) => b.rssi - a.rssi);
+    $('wifi-mostrando').textContent = `mostrando ${visiveis.length} de ${lista.length}`;
+    $('wifi-linhas').innerHTML = visiveis.map(w => {
+      const [cls, rotulo, motivo] = risco(w.enc);
+      const largura = Math.max(0, Math.min(100, (w.rssi + 100) / 70 * 100));
+      const cor = cls === 'critico' ? '#e5484d' : cls === 'alerta' ? '#e8a33d' : cls === 'distante' ? '#6c5ce7' : '#19b36b';
+      const velho = w.ha > 30 ? 'velho' : '';
+      const ssid = w.ssid ? esc(w.ssid) : '<span style="color:var(--fraco)">(rede oculta)</span>';
+      return `<tr class="${velho}">
+        <td><span class="selo ${cls}" title="${esc(motivo)}">${rotulo}</span></td>
+        <td><span class="sinal"><i style="width:${largura}%;background:${cor}"></i></span>${w.rssi} dBm</td>
+        <td>${ssid}</td>
+        <td>${seguranca[w.enc] || '?'}</td>
+        <td>${w.canal}</td>
+        <td class="mac">${esc(w.bssid)}</td>
+        <td>${w.ha} s</td></tr>`;
     }).join('');
   }
 
@@ -285,6 +359,34 @@
     $('pisca').style.background = ok ? 'var(--ok)' : 'var(--erro)';
   }
 
+  // line charts: histórico em janela deslizante, desenhado como SVG puro (sem biblioteca)
+  const MAX = 90;                                   // ~90 pontos, um por segundo
+  const hist = { temp: [], umid: [], luz: [], som: [], ble: [], wifi: [] };
+  const ult = { sensores: null, ble: 0, wifi: 0 };
+  function sparkSVG(vals, cor) {
+    if (vals.length < 2) return '';
+    const w = 100, h = 32, min = Math.min(...vals), max = Math.max(...vals), span = (max - min) || 1;
+    const xy = vals.map((v, i) => `${(i / (vals.length - 1) * w).toFixed(1)},${(h - (v - min) / span * (h - 3) - 1.5).toFixed(1)}`);
+    const area = `M0,${h} L${xy.join(' L')} L${w},${h} Z`;
+    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:100%">
+      <path d="${area}" fill="${cor}" fill-opacity="0.12"/>
+      <polyline points="${xy.join(' ')}" fill="none" stroke="${cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function empurra(arr, v) { arr.push(v); if (arr.length > MAX) arr.shift(); }
+  function amostra() {                               // roda 1x por segundo
+    const s = ult.sensores;
+    if (s) { empurra(hist.temp, s.temp); empurra(hist.umid, s.umid); empurra(hist.luz, s.luz); empurra(hist.som, s.som); }
+    empurra(hist.ble, ult.ble); empurra(hist.wifi, ult.wifi);
+    const ac = '#6c5ce7';
+    $('sp-temp').innerHTML = sparkSVG(hist.temp, '#e5484d');
+    $('sp-umid').innerHTML = sparkSVG(hist.umid, '#2a9df4');
+    $('sp-luz').innerHTML = sparkSVG(hist.luz, '#e8a33d');
+    $('sp-som').innerHTML = sparkSVG(hist.som, ac);
+    $('sp-ble').innerHTML = sparkSVG(hist.ble, ac);
+    $('sp-wifi').innerHTML = sparkSVG(hist.wifi, '#19b36b');
+  }
+  setInterval(amostra, 1000);
+
   let ultimo = 0;
   async function atualizar() {
     try {
@@ -292,12 +394,14 @@
       estado(r.conectado, r.conectado ? '● conectado' : '● sem placa');
       if (r.sensores) {
         desenhar(r.sensores);
+        ult.sensores = r.sensores;
         if (r.sensores.corte != null) {
           corte = r.sensores.corte;
           $('ble-corte').textContent = corte + ' dBm';
         }
       }
-      if (r.ble) desenharBLE(r.ble);
+      if (r.ble) { desenharBLE(r.ble); ult.ble = r.ble.length; }
+      if (r.wifi) { desenharWifi(r.wifi); ult.wifi = r.wifi.length; }
       for (const [id, hora, texto] of r.linhas) {
         const div = document.createElement('div');
         div.textContent = hora + '  ' + texto;

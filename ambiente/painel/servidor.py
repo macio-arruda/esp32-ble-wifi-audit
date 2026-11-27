@@ -10,7 +10,9 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 linhas = collections.deque(maxlen=500)   # (id, hora, texto)
 estado = {"conectado": False, "erro": "", "proximo": 1, "sensores": None}
 dispositivos = {}                        # BLE: endereço → última leitura
+redes = {}                               # Wi-Fi: BSSID → última leitura
 trava = threading.Lock()
+porta = {"serial": None}                 # a conexão serial aberta, para mandar comandos à placa
 
 
 def guardar(texto):
@@ -26,6 +28,7 @@ def ler_serial():
             s.dtr = False   # DTR/RTS ligados seguram o ESP32 em reset
             s.rts = False
             s.open()
+            porta["serial"] = s
             estado.update(conectado=True, erro="")
             while True:
                 l = s.readline()
@@ -47,11 +50,20 @@ def ler_serial():
                                 b["nome"] = anterior.get("nome", "")
                             dispositivos[b["addr"]] = b
                         continue
+                    if dado and "wifi" in dado:    # uma rede Wi-Fi vista na varredura
+                        w = dado["wifi"]
+                        with trava:
+                            anterior = redes.get(w["bssid"], {})
+                            w["primeiro"] = anterior.get("primeiro", time.time())
+                            w["visto"] = time.time()
+                            redes[w["bssid"]] = w
+                        continue
                     if dado:
                         estado["sensores"] = dado
                         continue
                 guardar(texto)
         except Exception as e:
+            porta["serial"] = None
             estado.update(conectado=False, erro=str(e))
             time.sleep(2)
 
@@ -66,6 +78,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(corpo)
 
+    def do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/modo":   # a página diz qual aba está aberta
+            tam = int(self.headers.get("Content-Length", 0))
+            modo = self.rfile.read(tam).decode(errors="replace").strip()[:16]
+            s = porta["serial"]
+            try:
+                if s and modo in ("sensores", "ble", "wifi"):
+                    s.write(("MODO:" + modo + "\n").encode())
+            except Exception:
+                pass
+            self.responder(b"ok", "text/plain")
+        else:
+            self.responder(b"", "text/plain")
+
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         if url.path == "/linhas":
@@ -74,8 +100,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 novas = [l for l in linhas if l[0] > desde]
                 agora = time.time()
                 ble = [dict(d, ha=round(agora - d["visto"])) for d in dispositivos.values() if agora - d["visto"] < 120]
+                wifi = [dict(w, ha=round(agora - w["visto"])) for w in redes.values() if agora - w["visto"] < 180]
             dados = {"conectado": estado["conectado"], "erro": estado["erro"], "sensores": estado["sensores"],
-                     "ble": ble, "linhas": novas}
+                     "ble": ble, "wifi": wifi, "linhas": novas}
             self.responder(json.dumps(dados).encode(), "application/json")
         else:
             with open(os.path.join(AQUI, "index.html"), "rb") as f:
