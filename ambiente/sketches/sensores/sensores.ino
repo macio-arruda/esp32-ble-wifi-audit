@@ -19,7 +19,7 @@ volatile int totalBLE = 0;                   // dispositivos vistos no último c
 volatile int totalWiFi = 0;                  // redes Wi-Fi do último ciclo
 volatile int inseguras = 0;                  // redes abertas ou WEP
 volatile float ultTemp = 0, ultUmid = 0;     // últimas leituras, para a tela de sensores
-volatile int modoTela = 1;                   // 0 sensores, 1 BLE, 2 Wi-Fi: a página escolhe pela aba
+volatile int modoTela = 1;                   // 0 sensores, 1 BLE, 2 Wi-Fi: a página escolhe pela aba, o botão alterna
 
 SemaphoreHandle_t serialLivre;   // as duas tarefas escrevem na serial; uma linha por vez
 
@@ -113,6 +113,21 @@ void varrerBLE(void *) {
 const int PINO_MIC = 36;
 const int candidatos[] = {32, 33, 34, 35, 39};  // só ADC1: os únicos pinos que leem certo com o BLE ligado
 
+// Botão: cada toque passa o display para o próximo modo (sensores, BLE, Wi-Fi).
+const int PINO_BOTAO = -1;        // -1 = ainda não identificado: o firmware manda "dig" para achar o pino
+const int BOTAO_ATIVO = LOW;      // nível do pino com o botão apertado
+const int digitais[] = {0, 2, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 23, 25, 26, 27, 32, 33, 34, 35};
+
+void vigiarBotao(void *) {        // tarefa própria: o loop é lento demais para pegar um toque curto
+  bool antes = false;
+  for (;;) {
+    bool agora = digitalRead(PINO_BOTAO) == BOTAO_ATIVO;
+    if (agora && !antes) modoTela = (modoTela + 1) % 3;
+    antes = agora;
+    vTaskDelay(pdMS_TO_TICKS(30));   // amostrar a cada 30 ms também filtra o repique do contato
+  }
+}
+
 void escrever(uint8_t end, uint8_t r, uint8_t v) {
   Wire.beginTransmission(end); Wire.write(r); Wire.write(v); Wire.endTransmission();
 }
@@ -152,6 +167,12 @@ void setup() {
   escrever(0x39, 0x80, 0x07);   // APDS: liga, luz e proximidade
   escrever(0x1D, 0x2A, 0x01);   // MMA8452Q: modo ativo, ±2 g
   for (int p : candidatos) pinMode(p, INPUT);
+  if (PINO_BOTAO >= 0) {
+    pinMode(PINO_BOTAO, PINO_BOTAO < 34 ? (BOTAO_ATIVO == LOW ? INPUT_PULLUP : INPUT_PULLDOWN) : INPUT);   // 34 a 39 não têm pull interno
+    xTaskCreatePinnedToCore(vigiarBotao, "botao", 2048, nullptr, 1, nullptr, 1);
+  } else {
+    for (int p : digitais) pinMode(p, p < 34 ? INPUT_PULLUP : INPUT);
+  }
   tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   tela.setTextColor(SSD1306_WHITE);
   xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
@@ -229,7 +250,17 @@ void loop() {
     n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, v);
     primeiro = false;
   }
-  snprintf(buf + n, sizeof buf - n, "}}");
+  n += snprintf(buf + n, sizeof buf - n, "},\"modo\":%d", modoTela);
+  if (PINO_BOTAO < 0) {             // sem botão identificado: nível digital de cada pino candidato
+    n += snprintf(buf + n, sizeof buf - n, ",\"dig\":{");
+    primeiro = true;
+    for (int p : digitais) {
+      n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, digitalRead(p));
+      primeiro = false;
+    }
+    n += snprintf(buf + n, sizeof buf - n, "}");
+  }
+  snprintf(buf + n, sizeof buf - n, "}");
   linha(buf);
   delay(100);
 }
