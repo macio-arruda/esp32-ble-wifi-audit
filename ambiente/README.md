@@ -43,7 +43,12 @@ make gravar SKETCH=sensores
 
 ## Painel web
 
-Um segundo container mostra a saída da serial numa página em `http://localhost:8080`, atualizada a cada meio segundo. Precisa da ponte rodando.
+Um segundo container serve um dashboard dos sensores em `http://localhost:8080`. Com o sketch `sensores` gravado, cada sensor vira um card que acende quando capta algo. Linhas da serial que não são JSON vão para o log no fim da página. Precisa da ponte rodando.
+
+```bash
+make compilar SKETCH=sensores
+make gravar SKETCH=sensores
+```
 
 ```bash
 make painel                 # ou: docker compose up -d painel
@@ -60,10 +65,25 @@ Bibliotecas (por exemplo, a do display OLED) ficam em `.arduino/`, fora do Git:
 make lib LIB="Adafruit SSD1306"
 ```
 
+## Pinagem descoberta na placa
+
+O manual da RoboCore fica atrás de login, então a pinagem saiu de varredura (`sketches/descobrir`).
+
+| Componente | Onde | Como foi confirmado |
+|---|---|---|
+| Barramento I2C | SDA 21, SCL 22 | varredura |
+| Temperatura e umidade HTU21D (ou Si7021) | I2C `0x40` | registrador de usuário = `0x02` |
+| Gestos, luz RGB e proximidade APDS-9960 | I2C `0x39` | ID = `0xAB` |
+| Acelerômetro MMA8452Q | I2C `0x1D` | WHO_AM_I = `0x2A` |
+| Display OLED | I2C `0x3C` | endereço padrão de SSD1306 |
+| Microfone | GPIO 36 | inferido: oscila no meio da escala |
+| Botão e slider | a identificar | o dashboard mostra os pinos candidatos |
+
 ## O que já foi testado
 
 - Imagem construída e `sketches/ola` compilado (Mac M-series, Colima).
 - Rota do container até a ponte no host.
+- Leitura dos sensores I2C na placa real, com o dashboard.
 - Gravação e leitura da serial na placa real (CP2102N em `/dev/cu.usbserial-1140`), inclusive pelo painel.
 - A serial abre com DTR e RTS desligados: ligados, eles seguram o ESP32 em reset e nada aparece.
 

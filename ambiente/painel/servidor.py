@@ -1,4 +1,5 @@
-"""Painel web da serial: lê a placa pela ponte e mostra as linhas em http://localhost:8080."""
+"""Painel web da placa: lê a serial pela ponte e serve o dashboard em http://localhost:8080.
+Linhas JSON viram o estado dos sensores; as demais vão para o log."""
 import collections, http.server, json, os, threading, time, urllib.parse
 import serial
 
@@ -7,7 +8,7 @@ BAUD = int(os.environ.get("BAUD", "115200"))
 AQUI = os.path.dirname(os.path.abspath(__file__))
 
 linhas = collections.deque(maxlen=500)   # (id, hora, texto)
-estado = {"conectado": False, "erro": "", "proximo": 1}
+estado = {"conectado": False, "erro": "", "proximo": 1, "sensores": None}
 trava = threading.Lock()
 
 
@@ -27,8 +28,16 @@ def ler_serial():
             estado.update(conectado=True, erro="")
             while True:
                 l = s.readline()
-                if l:
-                    guardar(l.decode(errors="replace").rstrip())
+                if not l:
+                    continue
+                texto = l.decode(errors="replace").rstrip()
+                if texto.startswith("{"):          # linha JSON de sensores: guarda só a última
+                    try:
+                        estado["sensores"] = json.loads(texto.replace("nan", "null"))
+                        continue
+                    except ValueError:
+                        pass
+                guardar(texto)
         except Exception as e:
             estado.update(conectado=False, erro=str(e))
             time.sleep(2)
@@ -50,7 +59,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             desde = int(urllib.parse.parse_qs(url.query).get("desde", ["0"])[0])
             with trava:
                 novas = [l for l in linhas if l[0] > desde]
-            dados = {"conectado": estado["conectado"], "erro": estado["erro"], "linhas": novas}
+            dados = {"conectado": estado["conectado"], "erro": estado["erro"], "sensores": estado["sensores"], "linhas": novas}
             self.responder(json.dumps(dados).encode(), "application/json")
         else:
             with open(os.path.join(AQUI, "index.html"), "rb") as f:

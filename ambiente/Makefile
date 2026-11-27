@@ -1,6 +1,6 @@
 SKETCH  ?= ola
 FQBN    ?= esp32:esp32:esp32
-PORTA   ?= $(firstword $(wildcard /dev/cu.usbserial-* /dev/cu.wchusbserial* /dev/cu.SLAB_USBtoUART*))
+PORTA   ?=
 PONTE   ?= rfc2217://host.docker.internal:4000?ign_set_control
 
 RUN = docker compose run --rm -T esp32
@@ -13,9 +13,8 @@ imagem:   ## constrói a imagem com a toolchain (uma vez)
 compilar: ## compila sketches/$(SKETCH)
 	$(RUN) arduino-cli compile --fqbn $(FQBN) --output-dir build/$(SKETCH) sketches/$(SKETCH)
 
-ponte:    ## no host: expõe a porta USB da placa para o container (deixar rodando)
-	@test -n "$(PORTA)" || (echo "placa não encontrada; rode 'make portas' e passe PORTA=/dev/cu.xxx" && exit 1)
-	uvx --from esptool==4.8.1 esp_rfc2217_server.py -p 4000 $(PORTA)
+ponte:    ## no host: expõe a porta USB da placa para o container (deixar rodando; religa se a placa reconectar)
+	./ponte.sh $(PORTA)
 
 gravar:   ## grava build/$(SKETCH) na placa, via ponte (pausa o painel enquanto grava)
 	-@docker compose stop painel 2>/dev/null

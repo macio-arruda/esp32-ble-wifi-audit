@@ -2,48 +2,143 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Painel da placa</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensores da placa</title>
 <style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
-  header { padding: 12px 16px; display: flex; gap: 16px; align-items: center; border-bottom: 1px solid #333; }
+  :root { --fundo: #0f1115; --card: #1a1d24; --borda: #2a2e38; --texto: #e8e8e8; --fraco: #8a8f9a; --destaque: #facc15; --ok: #4ade80; --erro: #f87171; --barra: #60a5fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--fundo); color: var(--texto); }
+  header { padding: 14px 20px; display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--borda); }
+  header strong { font-size: 18px; }
   #estado { font-size: 14px; }
-  .on { color: #4ade80; } .off { color: #f87171; }
-  button { background: #333; color: #eee; border: 0; padding: 6px 12px; cursor: pointer; }
-  #log { font-family: ui-monospace, monospace; font-size: 14px; padding: 12px 16px; height: calc(100vh - 60px); overflow-y: auto; box-sizing: border-box; }
-  .hora { color: #777; margin-right: 8px; }
+  .on { color: var(--ok); } .off { color: var(--erro); }
+  main { padding: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 2px solid var(--borda); border-radius: 12px; padding: 16px; transition: border-color .3s, box-shadow .3s; }
+  .card.ativo { border-color: var(--destaque); box-shadow: 0 0 18px rgba(250, 204, 21, .35); }
+  .card h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--fraco); text-transform: uppercase; letter-spacing: .05em; }
+  .valor { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .valor small { font-size: 18px; color: var(--fraco); font-weight: 400; }
+  .sub { font-size: 14px; color: var(--fraco); margin-top: 4px; }
+  .barra { height: 10px; background: #2a2e38; border-radius: 5px; overflow: hidden; margin-top: 10px; }
+  .barra i { display: block; height: 100%; width: 0; background: var(--barra); transition: width .15s; }
+  .eixo { display: grid; grid-template-columns: 22px 1fr 56px; align-items: center; gap: 8px; margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .centro { position: relative; height: 10px; background: #2a2e38; border-radius: 5px; }
+  .centro i { position: absolute; top: 0; height: 100%; background: var(--barra); border-radius: 5px; }
+  .centro::after { content: ""; position: absolute; left: 50%; top: -3px; width: 1px; height: 16px; background: var(--fraco); }
+  #nivel { width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--borda); margin: 12px auto 0; position: relative; }
+  #bolha { width: 22px; height: 22px; border-radius: 50%; background: var(--destaque); position: absolute; left: 49px; top: 49px; transition: left .15s, top .15s; }
+  #cor { width: 100%; height: 36px; border-radius: 8px; margin-top: 10px; border: 1px solid var(--borda); }
+  .pinos { grid-column: 1 / -1; }
+  .pinos .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 20px; }
+  .pino { font-size: 13px; font-variant-numeric: tabular-nums; padding: 6px; border-radius: 6px; transition: background .3s; }
+  .pino.ativo { background: rgba(250, 204, 21, .18); }
+  details { grid-column: 1 / -1; }
+  summary { cursor: pointer; color: var(--fraco); }
+  #log { font-family: ui-monospace, monospace; font-size: 13px; max-height: 220px; overflow-y: auto; margin-top: 8px; }
 </style>
 </head>
 <body>
 <header>
-  <strong>BlackBoard Wisdom · serial</strong>
+  <strong>BlackBoard Wisdom · sensores</strong>
   <span id="estado">conectando...</span>
-  <button onclick="document.getElementById('log').innerHTML=''">limpar</button>
 </header>
-<div id="log"></div>
+<main>
+  <section class="card" id="c-temp"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div></section>
+  <section class="card" id="c-umid"><h2>Umidade</h2><div class="valor"><span id="umid">–</span><small> %</small></div><div class="barra"><i id="b-umid"></i></div></section>
+  <section class="card" id="c-luz"><h2>Luz</h2><div class="valor" id="luz">–</div><div class="barra"><i id="b-luz"></i></div><div id="cor"></div><div class="sub">cor percebida pelo sensor</div></section>
+  <section class="card" id="c-prox"><h2>Proximidade</h2><div class="valor" id="prox">–</div><div class="barra"><i id="b-prox"></i></div><div class="sub" id="prox-txt">aproxime a mão do sensor de gestos</div></section>
+  <section class="card" id="c-som"><h2>Som</h2><div class="valor" id="som">–</div><div class="barra"><i id="b-som"></i></div><div class="sub">bata palma perto do microfone</div></section>
+  <section class="card" id="c-acc"><h2>Acelerômetro (g)</h2>
+    <div class="eixo">X<div class="centro"><i id="b-ax"></i></div><span id="ax">–</span></div>
+    <div class="eixo">Y<div class="centro"><i id="b-ay"></i></div><span id="ay">–</span></div>
+    <div class="eixo">Z<div class="centro"><i id="b-az"></i></div><span id="az">–</span></div>
+    <div id="nivel"><div id="bolha"></div></div>
+  </section>
+  <section class="card pinos" id="c-pinos"><h2>Pinos a identificar (botão e slider): mexa na placa e veja qual acende</h2><div class="lista" id="pinos"></div></section>
+  <details><summary>log da serial</summary><div id="log"></div></details>
+</main>
 <script>
+  const $ = id => document.getElementById(id);
+  const media = {};
+  // acende o card quando o valor foge da média recente
+  function captou(chave, valor, limiar, el) {
+    if (valor == null) return;
+    if (media[chave] == null) media[chave] = valor;
+    if (Math.abs(valor - media[chave]) > limiar) {
+      el.classList.add('ativo');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('ativo'), 700);
+    }
+    media[chave] = media[chave] * 0.9 + valor * 0.1;
+  }
+  const pct = (v, max) => Math.max(0, Math.min(100, v / max * 100)) + '%';
+  function eixo(id, v) {
+    const w = Math.min(50, Math.abs(v) / 2 * 50);
+    const b = $('b-' + id);
+    b.style.width = w + '%';
+    b.style.left = v >= 0 ? '50%' : (50 - w) + '%';
+    $(id).textContent = v.toFixed(2);
+  }
+
+  function desenhar(s) {
+    if (s.temp != null) $('temp').textContent = s.temp.toFixed(1);
+    if (s.umid != null) { $('umid').textContent = s.umid.toFixed(0); $('b-umid').style.width = pct(s.umid, 100); }
+    captou('temp', s.temp, 0.4, $('c-temp'));
+    captou('umid', s.umid, 2, $('c-umid'));
+
+    $('luz').textContent = s.luz;
+    $('b-luz').style.width = pct(Math.log10(1 + s.luz), 4);
+    const m = Math.max(s.r, s.g, s.b, 1);
+    $('cor').style.background = `rgb(${s.r / m * 255 | 0}, ${s.g / m * 255 | 0}, ${s.b / m * 255 | 0})`;
+    captou('luz', Math.log10(1 + s.luz) * 100, 15, $('c-luz'));
+
+    $('prox').textContent = s.prox;
+    $('b-prox').style.width = pct(s.prox, 255);
+    $('prox-txt').textContent = s.prox > 40 ? 'mão perto!' : 'aproxime a mão do sensor de gestos';
+    captou('prox', s.prox, 20, $('c-prox'));
+
+    $('som').textContent = s.som;
+    $('b-som').style.width = pct(s.som, 2000);
+    captou('som', s.som, 250, $('c-som'));
+
+    eixo('ax', s.ax); eixo('ay', s.ay); eixo('az', s.az);
+    $('bolha').style.left = (49 + Math.max(-1, Math.min(1, s.ax)) * 49) + 'px';
+    $('bolha').style.top = (49 - Math.max(-1, Math.min(1, s.ay)) * 49) + 'px';
+    captou('acc', Math.abs(s.ax) + Math.abs(s.ay) + Math.abs(s.az), 0.15, $('c-acc'));
+
+    for (const [p, v] of Object.entries(s.pinos || {})) {
+      let el = $('p-' + p);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'pino'; el.id = 'p-' + p;
+        el.innerHTML = `GPIO ${p}: <b></b><div class="barra"><i></i></div>`;
+        $('pinos').appendChild(el);
+      }
+      el.querySelector('b').textContent = v;
+      el.querySelector('i').style.width = pct(v, 4095);
+      captou('p' + p, v, 300, el);
+    }
+  }
+
   let ultimo = 0;
-  const log = document.getElementById('log');
-  const estado = document.getElementById('estado');
   async function atualizar() {
     try {
       const r = await (await fetch('/linhas?desde=' + ultimo)).json();
-      estado.textContent = r.conectado ? '● conectado' : '● sem placa: ' + r.erro;
-      estado.className = r.conectado ? 'on' : 'off';
-      const embaixo = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+      $('estado').textContent = r.conectado ? '● conectado' : '● sem placa: ' + r.erro;
+      $('estado').className = r.conectado ? 'on' : 'off';
+      if (r.sensores) desenhar(r.sensores);
       for (const [id, hora, texto] of r.linhas) {
         const div = document.createElement('div');
-        div.innerHTML = '<span class="hora">' + hora + '</span>';
-        div.appendChild(document.createTextNode(texto));
-        log.appendChild(div);
+        div.textContent = hora + '  ' + texto;
+        $('log').appendChild(div);
         ultimo = id;
       }
-      if (embaixo) log.scrollTop = log.scrollHeight;
     } catch (e) {
-      estado.textContent = '● painel fora do ar';
-      estado.className = 'off';
+      $('estado').textContent = '● painel fora do ar';
+      $('estado').className = 'off';
     }
   }
-  setInterval(atualizar, 500);
+  setInterval(atualizar, 200);
 </script>
 </body>
 </html>
