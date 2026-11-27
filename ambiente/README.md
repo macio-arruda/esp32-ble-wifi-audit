@@ -65,6 +65,17 @@ Bibliotecas (por exemplo, a do display OLED) ficam em `.arduino/`, fora do Git:
 make lib LIB="Adafruit SSD1306"
 ```
 
+## Aba BLE: v0 do ESP32BLEScan
+
+A aba **BLE** do painel implementa a v0 da ideia do ESP32BLEScan (projeto de Pedro Liberal e colegas, disciplina de Algoritmos e Estruturas de Dados). O firmware `sensores` varre BLE numa tarefa à parte, em ciclos de 5 s, e manda uma linha `{"ble":{...}}` por dispositivo. A página mostra:
+
+- total de dispositivos vistos nos últimos 2 minutos, com contagem de crítico, alerta, MAC aleatório e sem nome;
+- tabela ao vivo ordenada por sinal, com a classificação por RSSI do projeto original (acima de -60 dBm crítico, -60 a -70 alerta, -70 a -90 distante, abaixo disso fraco);
+- tipo de MAC pelo bit 0x02 do primeiro byte (aleatório ou público) e fabricante pelo Company ID do Bluetooth SIG (Apple, Microsoft, Samsung, Google; os outros aparecem em hex);
+- filtro por texto e por proximidade. Linha amarela é dispositivo novo; linha apagada não aparece há mais de 15 s.
+
+Fica fora da v0: a conexão GATT aos dispositivos próximos (o deep scan do original), que deixa de só escutar e passa a interagir com aparelho de terceiro, e a gravação do log em flash. A varredura com BLE exige a partição `huge_app`, que o `Makefile` e o compose já usam.
+
 ## Pinagem descoberta na placa
 
 O manual da RoboCore fica atrás de login, então a pinagem saiu de varredura (`sketches/descobrir`).
@@ -92,6 +103,6 @@ O manual da RoboCore fica atrás de login, então a pinagem saiu de varredura (`
 | Variável | Padrão | Para quê |
 |---|---|---|
 | `SKETCH` | `ola` | pasta dentro de `sketches/` |
-| `FQBN` | `esp32:esp32:esp32` | placa genérica ESP32 Dev Module |
+| `FQBN` | `esp32:esp32:esp32:PartitionScheme=huge_app` | ESP32 Dev Module com partição grande, por causa do BLE |
 | `PORTA` | primeira `/dev/cu.usbserial-*` | porta USB da placa no Mac |
 | `PONTE` | `rfc2217://host.docker.internal:4000?ign_set_control` | endereço da ponte visto do container |

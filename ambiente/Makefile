@@ -1,5 +1,5 @@
 SKETCH  ?= ola
-FQBN    ?= esp32:esp32:esp32
+FQBN    ?= esp32:esp32:esp32:PartitionScheme=huge_app
 PORTA   ?=
 PONTE   ?= rfc2217://host.docker.internal:4000?ign_set_control
 

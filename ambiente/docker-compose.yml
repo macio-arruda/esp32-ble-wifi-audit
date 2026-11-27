@@ -13,7 +13,7 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       SKETCH: ${SKETCH:-ola}
-      FQBN: ${FQBN:-esp32:esp32:esp32}
+      FQBN: ${FQBN:-esp32:esp32:esp32:PartitionScheme=huge_app}
     stdin_open: true
     tty: true
     command: sh -c 'arduino-cli compile --fqbn "$$FQBN" --output-dir "build/$$SKETCH" "sketches/$$SKETCH"'

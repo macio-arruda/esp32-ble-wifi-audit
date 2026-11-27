@@ -2,7 +2,66 @@
 // I2C em SDA 21 / SCL 22, sem bibliotecas externas:
 //   0x40 HTU21D (temperatura e umidade) · 0x39 APDS-9960 (luz RGB e proximidade) · 0x1D MMA8452Q (acelerômetro)
 // Microfone no GPIO 36 (inferido). Botão e slider ainda não identificados: vão em "pinos".
+// Varredura BLE passiva numa tarefa à parte: uma linha {"ble":{...}} por dispositivo visto.
+// Precisa da partição huge_app (o Makefile já usa).
 #include <Wire.h>
+#include <BLEDevice.h>
+#include <BLEScan.h>
+#include <BLEAdvertisedDevice.h>
+
+SemaphoreHandle_t serialLivre;   // as duas tarefas escrevem na serial; uma linha por vez
+
+void linha(const String &s) {
+  xSemaphoreTake(serialLivre, portMAX_DELAY);
+  Serial.println(s);
+  xSemaphoreGive(serialLivre);
+}
+
+String limpo(String s) {           // texto seguro dentro de JSON
+  String r;
+  for (char c : s) if (c >= 32 && c != '"' && c != '\\') r += c;
+  return r;
+}
+
+String fabricante(const String &dados) {   // Company ID do Bluetooth SIG, little-endian
+  if (dados.length() < 2) return "";
+  uint16_t id = (uint8_t)dados[0] | ((uint8_t)dados[1] << 8);
+  switch (id) {
+    case 0x004C: return "Apple";
+    case 0x0006: return "Microsoft";
+    case 0x0075: return "Samsung";
+    case 0x00E0: return "Google";
+    default: { char b[8]; snprintf(b, sizeof b, "0x%04X", id); return b; }
+  }
+}
+
+class AoVer : public BLEAdvertisedDeviceCallbacks {
+  void onResult(BLEAdvertisedDevice d) {
+    String mac = d.getAddress().toString();
+    uint8_t primeiro = strtol(mac.substring(0, 2).c_str(), nullptr, 16);
+    String nome = d.haveName() ? limpo(d.getName()) : "";
+    String fab = d.haveManufacturerData() ? fabricante(d.getManufacturerData()) : "";
+    char buf[256];
+    snprintf(buf, sizeof buf,
+             "{\"ble\":{\"addr\":\"%s\",\"nome\":\"%s\",\"rssi\":%d,\"aleatorio\":%s,\"fab\":\"%s\",\"tx\":%d}}",
+             mac.c_str(), nome.c_str(), d.getRSSI(), (primeiro & 0x02) ? "true" : "false",
+             fab.c_str(), d.haveTXPower() ? d.getTXPower() : -127);
+    linha(buf);
+  }
+};
+
+void varrerBLE(void *) {
+  BLEDevice::init("");
+  BLEScan *scan = BLEDevice::getScan();
+  scan->setAdvertisedDeviceCallbacks(new AoVer(), false);
+  scan->setActiveScan(true);
+  scan->setInterval(100);
+  scan->setWindow(80);
+  for (;;) {
+    scan->start(5, false);   // 5 s de varredura, cada aparelho reportado uma vez por ciclo
+    scan->clearResults();
+  }
+}
 
 const int PINO_MIC = 36;
 const int candidatos[] = {39, 34, 35, 12, 13, 14, 15, 2, 4, 0, 5};
@@ -39,11 +98,13 @@ float eixo(uint8_t *b) {
 
 void setup() {
   Serial.begin(115200);
+  serialLivre = xSemaphoreCreateMutex();
   Wire.begin(21, 22);
   escrever(0x39, 0x8F, 0x01);   // APDS: ganho de luz 4x
   escrever(0x39, 0x80, 0x07);   // APDS: liga, luz e proximidade
   escrever(0x1D, 0x2A, 0x01);   // MMA8452Q: modo ativo, ±2 g
   for (int p : candidatos) pinMode(p, INPUT);
+  xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
 }
 
 void loop() {
@@ -63,16 +124,19 @@ void loop() {
     minimo = min(minimo, v); maximo = max(maximo, v);
   }
 
-  Serial.printf("{\"temp\":%.1f,\"umid\":%.1f,\"luz\":%u,\"r\":%u,\"g\":%u,\"b\":%u,\"prox\":%u,"
-                "\"ax\":%.2f,\"ay\":%.2f,\"az\":%.2f,\"som\":%d,\"pinos\":{",
-                temp, umid, apds16(0x94), apds16(0x96), apds16(0x98), apds16(0x9A), prox,
-                eixo(a), eixo(a + 2), eixo(a + 4), maximo - minimo);
+  char buf[512];
+  int n = snprintf(buf, sizeof buf,
+                   "{\"temp\":%.1f,\"umid\":%.1f,\"luz\":%u,\"r\":%u,\"g\":%u,\"b\":%u,\"prox\":%u,"
+                   "\"ax\":%.2f,\"ay\":%.2f,\"az\":%.2f,\"som\":%d,\"pinos\":{",
+                   temp, umid, apds16(0x94), apds16(0x96), apds16(0x98), apds16(0x9A), prox,
+                   eixo(a), eixo(a + 2), eixo(a + 4), maximo - minimo);
   bool primeiro = true;
   for (int p : candidatos) {
     int v = (p == 0 || p == 5) ? digitalRead(p) * 4095 : analogRead(p);
-    Serial.printf("%s\"%d\":%d", primeiro ? "" : ",", p, v);
+    n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, v);
     primeiro = false;
   }
-  Serial.println("}}");
+  snprintf(buf + n, sizeof buf - n, "}}");
+  linha(buf);
   delay(100);
 }

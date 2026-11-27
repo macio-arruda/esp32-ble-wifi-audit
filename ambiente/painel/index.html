@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sensores da placa</title>
+<title>Painel da placa</title>
 <style>
   :root { --fundo: #0f1115; --card: #1a1d24; --borda: #2a2e38; --texto: #e8e8e8; --fraco: #8a8f9a; --destaque: #facc15; --ok: #4ade80; --erro: #f87171; --barra: #60a5fa; }
   * { box-sizing: border-box; }
@@ -35,14 +35,59 @@
   details { grid-column: 1 / -1; }
   summary { cursor: pointer; color: var(--fraco); }
   #log { font-family: ui-monospace, monospace; font-size: 13px; max-height: 220px; overflow-y: auto; margin-top: 8px; }
+  nav { display: flex; gap: 4px; margin-left: 12px; }
+  nav button { background: none; border: 0; color: var(--fraco); padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+  nav button.atual { background: var(--card); color: var(--texto); }
+  .escondida { display: none !important; }
+  #aba-ble { padding: 20px; }
+  .resumo { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .resumo .card .valor { font-size: 32px; }
+  .filtros { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; color: var(--fraco); font-size: 14px; flex-wrap: wrap; }
+  .filtros input[type=search] { background: var(--card); border: 1px solid var(--borda); color: var(--texto); padding: 6px 10px; border-radius: 6px; }
+  .tabela { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--fraco); font-weight: 600; padding: 8px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+  td { padding: 7px 8px; border-bottom: 1px solid #20232b; white-space: nowrap; }
+  tr.velho td { opacity: .4; }
+  tr.novo td { background: rgba(250, 204, 21, .12); }
+  .mac { font-family: ui-monospace, monospace; }
+  .sinal { display: inline-block; width: 70px; height: 8px; background: #2a2e38; border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+  .sinal i { display: block; height: 100%; }
+  .selo { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .critico { background: #7f1d1d; color: #fecaca; } .alerta { background: #78350f; color: #fde68a; }
+  .distante { background: #1e3a5f; color: #bfdbfe; } .fraco { background: #2a2e38; color: var(--fraco); }
 </style>
 </head>
 <body>
 <header>
-  <strong>BlackBoard Wisdom · sensores</strong>
+  <strong>BlackBoard Wisdom</strong>
+  <nav>
+    <button class="atual" data-aba="aba-sensores">Sensores</button>
+    <button data-aba="aba-ble">BLE</button>
+  </nav>
   <span id="estado">conectando...</span>
 </header>
-<main>
+<section id="aba-ble" class="escondida">
+  <div class="resumo">
+    <div class="card"><h2>Dispositivos</h2><div class="valor" id="ble-total">0</div><div class="sub">vistos nos últimos 2 min</div></div>
+    <div class="card"><h2>Crítico</h2><div class="valor" id="ble-critico">0</div><div class="sub">acima de -60 dBm</div></div>
+    <div class="card"><h2>Alerta</h2><div class="valor" id="ble-alerta">0</div><div class="sub">-60 a -70 dBm</div></div>
+    <div class="card"><h2>MAC aleatório</h2><div class="valor" id="ble-aleatorio">0</div><div class="sub">celulares que trocam de endereço</div></div>
+    <div class="card"><h2>Sem nome</h2><div class="valor" id="ble-semnome">0</div><div class="sub">suspeito ou beacon simples</div></div>
+  </div>
+  <div class="filtros">
+    <input type="search" id="ble-busca" placeholder="filtrar por nome, MAC ou fabricante">
+    <label><input type="checkbox" id="ble-proximos"> só crítico e alerta</label>
+    <span id="ble-mostrando"></span>
+  </div>
+  <div class="tabela">
+    <table>
+      <thead><tr><th>Proximidade</th><th>Sinal</th><th>Nome</th><th>MAC</th><th>Tipo de MAC</th><th>Fabricante</th><th>TX</th><th>Visto há</th></tr></thead>
+      <tbody id="ble-linhas"></tbody>
+    </table>
+  </div>
+</section>
+<main id="aba-sensores">
   <section class="card" id="c-temp"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div></section>
   <section class="card" id="c-umid"><h2>Umidade</h2><div class="valor"><span id="umid">–</span><small> %</small></div><div class="barra"><i id="b-umid"></i></div></section>
   <section class="card" id="c-luz"><h2>Luz</h2><div class="valor" id="luz">–</div><div class="barra"><i id="b-luz"></i></div><div id="cor"></div><div class="sub">cor percebida pelo sensor</div></section>
@@ -120,6 +165,50 @@
     }
   }
 
+  // abas
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('atual', x === b));
+    ['aba-sensores', 'aba-ble'].forEach(id => $(id).classList.toggle('escondida', id !== b.dataset.aba));
+  });
+
+  // BLE: classificação por RSSI, a mesma régua do ESP32BLEScan
+  function classe(rssi) {
+    if (rssi > -60) return ['critico', 'CRÍTICO', '#ef4444'];
+    if (rssi > -70) return ['alerta', 'ALERTA', '#f59e0b'];
+    if (rssi > -90) return ['distante', 'INFO distante', '#60a5fa'];
+    return ['fraco', 'INFO fraco', '#6b7280'];
+  }
+  const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  function desenharBLE(lista) {
+    const conta = f => lista.filter(f).length;
+    $('ble-total').textContent = lista.length;
+    $('ble-critico').textContent = conta(d => d.rssi > -60);
+    $('ble-alerta').textContent = conta(d => d.rssi <= -60 && d.rssi > -70);
+    $('ble-aleatorio').textContent = conta(d => d.aleatorio);
+    $('ble-semnome').textContent = conta(d => !d.nome);
+    const busca = $('ble-busca').value.toLowerCase();
+    const visiveis = lista
+      .filter(d => !$('ble-proximos').checked || d.rssi > -70)
+      .filter(d => !busca || (d.nome + ' ' + d.addr + ' ' + d.fab).toLowerCase().includes(busca))
+      .sort((a, b) => b.rssi - a.rssi);
+    $('ble-mostrando').textContent = `mostrando ${visiveis.length} de ${lista.length}`;
+    const agora = Date.now() / 1000;
+    $('ble-linhas').innerHTML = visiveis.map(d => {
+      const [cls, rotulo, cor] = classe(d.rssi);
+      const largura = Math.max(0, Math.min(100, (d.rssi + 100) / 70 * 100));
+      const linha = d.ha > 15 ? 'velho' : (agora - d.primeiro < 6 ? 'novo' : '');
+      return `<tr class="${linha}">
+        <td><span class="selo ${cls}">${rotulo}</span></td>
+        <td><span class="sinal"><i style="width:${largura}%;background:${cor}"></i></span>${d.rssi} dBm</td>
+        <td>${d.nome ? esc(d.nome) : '<span style="color:var(--fraco)">não identificado</span>'}</td>
+        <td class="mac">${esc(d.addr)}</td>
+        <td>${d.aleatorio ? 'aleatório (privado)' : 'público (fábrica)'}</td>
+        <td>${esc(d.fab) || '–'}</td>
+        <td>${d.tx === -127 ? '–' : d.tx + ' dBm'}</td>
+        <td>${d.ha} s</td></tr>`;
+    }).join('');
+  }
+
   let ultimo = 0;
   async function atualizar() {
     try {
@@ -127,6 +216,7 @@
       $('estado').textContent = r.conectado ? '● conectado' : '● sem placa: ' + r.erro;
       $('estado').className = r.conectado ? 'on' : 'off';
       if (r.sensores) desenhar(r.sensores);
+      if (r.ble) desenharBLE(r.ble);
       for (const [id, hora, texto] of r.linhas) {
         const div = document.createElement('div');
         div.textContent = hora + '  ' + texto;

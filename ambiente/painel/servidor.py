@@ -9,6 +9,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 
 linhas = collections.deque(maxlen=500)   # (id, hora, texto)
 estado = {"conectado": False, "erro": "", "proximo": 1, "sensores": None}
+dispositivos = {}                        # BLE: endereço → última leitura
 trava = threading.Lock()
 
 
@@ -33,10 +34,22 @@ def ler_serial():
                 texto = l.decode(errors="replace").rstrip()
                 if texto.startswith("{"):          # linha JSON de sensores: guarda só a última
                     try:
-                        estado["sensores"] = json.loads(texto.replace("nan", "null"))
-                        continue
+                        dado = json.loads(texto.replace("nan", "null"))
                     except ValueError:
-                        pass
+                        dado = None
+                    if dado and "ble" in dado:     # um dispositivo BLE visto na varredura
+                        b = dado["ble"]
+                        with trava:
+                            anterior = dispositivos.get(b["addr"], {})
+                            b["primeiro"] = anterior.get("primeiro", time.time())
+                            b["visto"] = time.time()
+                            if not b.get("nome"):
+                                b["nome"] = anterior.get("nome", "")
+                            dispositivos[b["addr"]] = b
+                        continue
+                    if dado:
+                        estado["sensores"] = dado
+                        continue
                 guardar(texto)
         except Exception as e:
             estado.update(conectado=False, erro=str(e))
@@ -59,7 +72,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             desde = int(urllib.parse.parse_qs(url.query).get("desde", ["0"])[0])
             with trava:
                 novas = [l for l in linhas if l[0] > desde]
-            dados = {"conectado": estado["conectado"], "erro": estado["erro"], "sensores": estado["sensores"], "linhas": novas}
+                agora = time.time()
+                ble = [dict(d, ha=round(agora - d["visto"])) for d in dispositivos.values() if agora - d["visto"] < 120]
+            dados = {"conectado": estado["conectado"], "erro": estado["erro"], "sensores": estado["sensores"],
+                     "ble": ble, "linhas": novas}
             self.responder(json.dumps(dados).encode(), "application/json")
         else:
             with open(os.path.join(AQUI, "index.html"), "rb") as f:
