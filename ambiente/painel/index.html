@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Painel da placa</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+  header { padding: 12px 16px; display: flex; gap: 16px; align-items: center; border-bottom: 1px solid #333; }
+  #estado { font-size: 14px; }
+  .on { color: #4ade80; } .off { color: #f87171; }
+  button { background: #333; color: #eee; border: 0; padding: 6px 12px; cursor: pointer; }
+  #log { font-family: ui-monospace, monospace; font-size: 14px; padding: 12px 16px; height: calc(100vh - 60px); overflow-y: auto; box-sizing: border-box; }
+  .hora { color: #777; margin-right: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>BlackBoard Wisdom · serial</strong>
+  <span id="estado">conectando...</span>
+  <button onclick="document.getElementById('log').innerHTML=''">limpar</button>
+</header>
+<div id="log"></div>
+<script>
+  let ultimo = 0;
+  const log = document.getElementById('log');
+  const estado = document.getElementById('estado');
+  async function atualizar() {
+    try {
+      const r = await (await fetch('/linhas?desde=' + ultimo)).json();
+      estado.textContent = r.conectado ? '● conectado' : '● sem placa: ' + r.erro;
+      estado.className = r.conectado ? 'on' : 'off';
+      const embaixo = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+      for (const [id, hora, texto] of r.linhas) {
+        const div = document.createElement('div');
+        div.innerHTML = '<span class="hora">' + hora + '</span>';
+        div.appendChild(document.createTextNode(texto));
+        log.appendChild(div);
+        ultimo = id;
+      }
+      if (embaixo) log.scrollTop = log.scrollHeight;
+    } catch (e) {
+      estado.textContent = '● painel fora do ar';
+      estado.className = 'off';
+    }
+  }
+  setInterval(atualizar, 500);
+</script>
+</body>
+</html>

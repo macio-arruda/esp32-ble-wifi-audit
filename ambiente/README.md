@@ -41,6 +41,17 @@ make compilar SKETCH=sensores
 make gravar SKETCH=sensores
 ```
 
+## Painel web
+
+Um segundo container mostra a saída da serial numa página em `http://localhost:8080`, atualizada a cada meio segundo. Precisa da ponte rodando.
+
+```bash
+make painel                 # ou: docker compose up -d painel
+docker compose stop painel  # para desligar
+```
+
+A ponte atende um cliente por vez. O `make gravar` pausa o painel enquanto grava e religa no fim. Para usar o `make monitor`, desligue o painel antes.
+
 Se `make ponte` não achar a placa sozinho, passe a porta: `make ponte PORTA=/dev/cu.usbserial-110`.
 
 Bibliotecas (por exemplo, a do display OLED) ficam em `.arduino/`, fora do Git:
@@ -53,7 +64,8 @@ make lib LIB="Adafruit SSD1306"
 
 - Imagem construída e `sketches/ola` compilado (Mac M-series, Colima).
 - Rota do container até a ponte no host.
-- Gravação na placa: **ainda não testada**, porque a placa não estava conectada.
+- Gravação e leitura da serial na placa real (CP2102N em `/dev/cu.usbserial-1140`), inclusive pelo painel.
+- A serial abre com DTR e RTS desligados: ligados, eles seguram o ESP32 em reset e nada aparece.
 
 ## Variáveis
 
@@ -62,3 +74,4 @@ make lib LIB="Adafruit SSD1306"
 | `SKETCH` | `ola` | pasta dentro de `sketches/` |
 | `FQBN` | `esp32:esp32:esp32` | placa genérica ESP32 Dev Module |
 | `PORTA` | primeira `/dev/cu.usbserial-*` | porta USB da placa no Mac |
+| `PONTE` | `rfc2217://host.docker.internal:4000?ign_set_control` | endereço da ponte visto do container |

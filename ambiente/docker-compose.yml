@@ -17,3 +17,15 @@ services:
     stdin_open: true
     tty: true
     command: sh -c 'arduino-cli compile --fqbn "$$FQBN" --output-dir "build/$$SKETCH" "sketches/$$SKETCH"'
+
+  # Página web com a saída da serial: docker compose up -d painel → http://localhost:8080
+  painel:
+    image: mpes-esp32
+    working_dir: /work
+    volumes:
+      - .:/work
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"
+    command: python3 -u painel/servidor.py
