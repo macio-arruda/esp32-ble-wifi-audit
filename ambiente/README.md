@@ -100,6 +100,20 @@ make painel                   # sobe o dashboard
 
 Abra `http://localhost:8080`. A ponte se religa sozinha se a placa for desconectada e conectada de novo.
 
+### No Windows
+
+Pré-requisitos: Docker Desktop, `uv` (`winget install astral-sh.uv`) e o driver da ponte USB da placa (CP210x, da Silicon Labs; o Windows Update oferece em "Atualizações opcionais > Drivers"). Com o driver, a placa aparece como uma porta `COMx` no Gerenciador de Dispositivos.
+
+A `ponte.ps1` faz o papel da `ponte.sh`: acha a porta COM sozinha e religa se a placa reconectar.
+
+```powershell
+docker compose build            # uma vez
+.\ponte.ps1                     # deixar rodando (ou .\ponte.ps1 COM6)
+docker compose up -d painel     # em outro terminal; abra http://localhost:8080
+```
+
+No VS Code, abra a pasta `interoperabilidade/ambiente`: `Ctrl+Shift+B` sobe a ponte e o painel, e em "Tasks: Run Task" ficam compilar, gravar, monitor e logs. O `Makefile` usa comandos do Mac, então no Windows use as tarefas ou os comandos `docker compose` direto.
+
 Outros alvos: `make monitor` abre a serial crua, `make portas` lista as portas USB, `make lib LIB="..."` instala uma biblioteca Arduino.
 
 ## Estrutura
