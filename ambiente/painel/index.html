@@ -5,104 +5,148 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel da placa</title>
 <style>
-  :root { --fundo: #0f1115; --card: #1a1d24; --borda: #2a2e38; --texto: #e8e8e8; --fraco: #8a8f9a; --destaque: #facc15; --ok: #4ade80; --erro: #f87171; --barra: #60a5fa; }
+  :root {
+    --fundo: #f3f4fa; --painel: #ffffff; --borda: #e8eaf1; --texto: #1b1e2b; --fraco: #8b90a3;
+    --acento: #6c5ce7; --acento-fraco: #efecfd; --ok: #19b36b; --erro: #e5484d; --barra: #6c5ce7;
+    --sombra: 0 1px 3px rgba(20, 23, 40, .05), 0 8px 24px rgba(20, 23, 40, .04);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, sans-serif; background: var(--fundo); color: var(--texto); }
-  header { padding: 14px 20px; display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--borda); }
-  header strong { font-size: 18px; }
-  #estado { font-size: 14px; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--fundo); color: var(--texto); }
+  .app { display: grid; grid-template-columns: 236px 1fr; min-height: 100vh; }
+
+  /* sidebar */
+  aside { background: var(--painel); border-right: 1px solid var(--borda); padding: 22px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; padding: 4px 8px 18px; }
+  .logo .marca { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, var(--acento), #a594f9); display: grid; place-items: center; color: #fff; font-size: 16px; }
+  .rotulo { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--fraco); text-transform: uppercase; padding: 14px 8px 6px; }
+  nav { display: flex; flex-direction: column; gap: 4px; }
+  nav button { display: flex; align-items: center; gap: 12px; background: none; border: 0; color: var(--fraco); padding: 11px 12px; border-radius: 11px; cursor: pointer; font: inherit; font-weight: 600; text-align: left; transition: background .2s, color .2s; }
+  nav button:hover { background: var(--fundo); color: var(--texto); }
+  nav button.atual { background: var(--acento); color: #fff; box-shadow: 0 6px 16px rgba(108, 92, 231, .35); }
+  nav button .ico { width: 20px; text-align: center; }
+  .rodape { margin-top: auto; background: var(--acento-fraco); border-radius: 14px; padding: 14px; font-size: 13px; }
+  .rodape .pisca { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+
+  /* área principal */
+  main { padding: 26px 30px; min-width: 0; }
+  .topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
+  .topo h1 { margin: 0; font-size: 26px; }
+  .topo p { margin: 3px 0 0; color: var(--fraco); font-size: 14px; }
+  #estado { font-size: 14px; font-weight: 600; background: var(--painel); border: 1px solid var(--borda); padding: 8px 14px; border-radius: 999px; box-shadow: var(--sombra); }
   .on { color: var(--ok); } .off { color: var(--erro); }
-  main { padding: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-  .card { background: var(--card); border: 2px solid var(--borda); border-radius: 12px; padding: 16px; transition: border-color .3s, box-shadow .3s; }
-  .card.ativo { border-color: var(--destaque); box-shadow: 0 0 18px rgba(250, 204, 21, .35); }
-  .card h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--fraco); text-transform: uppercase; letter-spacing: .05em; }
-  .valor { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+  .card { background: var(--painel); border: 1px solid var(--borda); border-radius: 18px; padding: 20px; box-shadow: var(--sombra); transition: box-shadow .3s, transform .3s; }
+  .card.ativo { box-shadow: 0 0 0 2px var(--acento), 0 10px 26px rgba(108, 92, 231, .22); transform: translateY(-2px); }
+  .card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--fraco); }
+  .valor { font-size: 42px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.05; }
   .valor small { font-size: 18px; color: var(--fraco); font-weight: 400; }
-  .sub { font-size: 14px; color: var(--fraco); margin-top: 4px; }
-  .barra { height: 10px; background: #2a2e38; border-radius: 5px; overflow: hidden; margin-top: 10px; }
-  .barra i { display: block; height: 100%; width: 0; background: var(--barra); transition: width .15s; }
-  .eixo { display: grid; grid-template-columns: 22px 1fr 56px; align-items: center; gap: 8px; margin: 6px 0; font-variant-numeric: tabular-nums; }
-  .centro { position: relative; height: 10px; background: #2a2e38; border-radius: 5px; }
+  .sub { font-size: 13px; color: var(--fraco); margin-top: 6px; }
+  .barra { height: 8px; background: var(--fundo); border-radius: 5px; overflow: hidden; margin-top: 12px; }
+  .barra i { display: block; height: 100%; width: 0; background: var(--barra); border-radius: 5px; transition: width .15s; }
+  .eixo { display: grid; grid-template-columns: 22px 1fr 56px; align-items: center; gap: 8px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+  .centro { position: relative; height: 8px; background: var(--fundo); border-radius: 5px; }
   .centro i { position: absolute; top: 0; height: 100%; background: var(--barra); border-radius: 5px; }
-  .centro::after { content: ""; position: absolute; left: 50%; top: -3px; width: 1px; height: 16px; background: var(--fraco); }
-  #nivel { width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--borda); margin: 12px auto 0; position: relative; }
-  #bolha { width: 22px; height: 22px; border-radius: 50%; background: var(--destaque); position: absolute; left: 49px; top: 49px; transition: left .15s, top .15s; }
-  #cor { width: 100%; height: 36px; border-radius: 8px; margin-top: 10px; border: 1px solid var(--borda); }
+  .centro::after { content: ""; position: absolute; left: 50%; top: -4px; width: 1px; height: 16px; background: var(--borda); }
+  #nivel { width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--borda); margin: 14px auto 0; position: relative; }
+  #bolha { width: 22px; height: 22px; border-radius: 50%; background: var(--acento); position: absolute; left: 49px; top: 49px; transition: left .15s, top .15s; }
+  #cor { width: 100%; height: 36px; border-radius: 10px; margin-top: 12px; border: 1px solid var(--borda); }
   .pinos { grid-column: 1 / -1; }
-  .pinos .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 20px; }
-  .pino { font-size: 13px; font-variant-numeric: tabular-nums; padding: 6px; border-radius: 6px; transition: background .3s; }
-  .pino.ativo { background: rgba(250, 204, 21, .18); }
+  .pinos .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 20px; margin-top: 6px; }
+  .pino { font-size: 13px; font-variant-numeric: tabular-nums; padding: 8px; border-radius: 9px; transition: background .3s; }
+  .pino.ativo { background: var(--acento-fraco); }
   details { grid-column: 1 / -1; }
   summary { cursor: pointer; color: var(--fraco); }
-  #log { font-family: ui-monospace, monospace; font-size: 13px; max-height: 220px; overflow-y: auto; margin-top: 8px; }
-  nav { display: flex; gap: 4px; margin-left: 12px; }
-  nav button { background: none; border: 0; color: var(--fraco); padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
-  nav button.atual { background: var(--card); color: var(--texto); }
+  #log { font-family: ui-monospace, monospace; font-size: 13px; max-height: 220px; overflow-y: auto; margin-top: 8px; color: var(--fraco); }
+
   .escondida { display: none !important; }
-  #aba-ble { padding: 20px; }
-  .resumo { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .resumo .card .valor { font-size: 32px; }
-  .filtros { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; color: var(--fraco); font-size: 14px; flex-wrap: wrap; }
-  .filtros input[type=search] { background: var(--card); border: 1px solid var(--borda); color: var(--texto); padding: 6px 10px; border-radius: 6px; }
-  .tabela { overflow-x: auto; }
+  .resumo { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .resumo .valor { font-size: 34px; }
+  .filtros { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; color: var(--fraco); font-size: 14px; flex-wrap: wrap; }
+  .filtros input[type=search] { background: var(--painel); border: 1px solid var(--borda); color: var(--texto); padding: 9px 14px; border-radius: 10px; min-width: 240px; box-shadow: var(--sombra); }
+  .tabela { background: var(--painel); border: 1px solid var(--borda); border-radius: 18px; box-shadow: var(--sombra); overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-  th { text-align: left; color: var(--fraco); font-weight: 600; padding: 8px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
-  td { padding: 7px 8px; border-bottom: 1px solid #20232b; white-space: nowrap; }
-  tr.velho td { opacity: .4; }
-  tr.novo td { background: rgba(250, 204, 21, .12); }
-  .mac { font-family: ui-monospace, monospace; }
-  .sinal { display: inline-block; width: 70px; height: 8px; background: #2a2e38; border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+  th { text-align: left; color: var(--fraco); font-weight: 600; padding: 14px 16px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+  td { padding: 11px 16px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: var(--fundo); }
+  tr.velho td { opacity: .45; }
+  tr.novo td { background: var(--acento-fraco); }
+  .mac { font-family: ui-monospace, monospace; color: var(--fraco); }
+  .sinal { display: inline-block; width: 64px; height: 7px; background: var(--fundo); border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 8px; }
   .sinal i { display: block; height: 100%; }
-  .selo { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
-  .critico { background: #7f1d1d; color: #fecaca; } .alerta { background: #78350f; color: #fde68a; }
-  .distante { background: #1e3a5f; color: #bfdbfe; } .fraco { background: #2a2e38; color: var(--fraco); }
+  .selo { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .critico { background: #fde4e4; color: #c0392b; } .alerta { background: #fff1d6; color: #b7791f; }
+  .distante { background: #e2edff; color: #2563eb; } .fraco { background: var(--fundo); color: var(--fraco); }
+
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; }
+    aside { flex-direction: row; align-items: center; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--borda); padding: 12px 16px; }
+    .logo { padding: 0; } .rotulo { display: none; } .rodape { display: none; }
+    nav { flex-direction: row; } main { padding: 18px 16px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <strong>BlackBoard Wisdom</strong>
-  <nav>
-    <button class="atual" data-aba="aba-sensores">Sensores</button>
-    <button data-aba="aba-ble">BLE</button>
-  </nav>
-  <span id="estado">conectando...</span>
-</header>
-<section id="aba-ble" class="escondida">
-  <div class="resumo">
-    <div class="card"><h2>Dispositivos</h2><div class="valor" id="ble-total">0</div><div class="sub">vistos nos últimos 2 min</div></div>
-    <div class="card ativo" id="c-corte"><h2>Corte (slider)</h2><div class="valor" id="ble-corte">-60</div><div class="sub">mexa o slider da placa</div></div>
-    <div class="card"><h2>Crítico</h2><div class="valor" id="ble-critico">0</div><div class="sub" id="sub-critico">acima do corte</div></div>
-    <div class="card"><h2>Alerta</h2><div class="valor" id="ble-alerta">0</div><div class="sub">10 dB abaixo do corte</div></div>
-    <div class="card"><h2>MAC aleatório</h2><div class="valor" id="ble-aleatorio">0</div><div class="sub">celulares que trocam de endereço</div></div>
-    <div class="card"><h2>Sem nome</h2><div class="valor" id="ble-semnome">0</div><div class="sub">suspeito ou beacon simples</div></div>
-  </div>
-  <div class="filtros">
-    <input type="search" id="ble-busca" placeholder="filtrar por nome, MAC ou fabricante">
-    <label><input type="checkbox" id="ble-proximos"> só crítico e alerta</label>
-    <span id="ble-mostrando"></span>
-  </div>
-  <div class="tabela">
-    <table>
-      <thead><tr><th>Proximidade</th><th>Sinal</th><th>Dispositivo</th><th>MAC</th><th>Tipo de MAC</th><th>Fabricante</th><th>TX</th><th>Visto há</th></tr></thead>
-      <tbody id="ble-linhas"></tbody>
-    </table>
-  </div>
-</section>
-<main id="aba-sensores">
-  <section class="card" id="c-temp"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div></section>
-  <section class="card" id="c-umid"><h2>Umidade</h2><div class="valor"><span id="umid">–</span><small> %</small></div><div class="barra"><i id="b-umid"></i></div></section>
-  <section class="card" id="c-luz"><h2>Luz</h2><div class="valor" id="luz">–</div><div class="barra"><i id="b-luz"></i></div><div id="cor"></div><div class="sub">cor percebida pelo sensor</div></section>
-  <section class="card" id="c-prox"><h2>Proximidade</h2><div class="valor" id="prox">–</div><div class="barra"><i id="b-prox"></i></div><div class="sub" id="prox-txt">aproxime a mão do sensor de gestos</div></section>
-  <section class="card" id="c-som"><h2>Som</h2><div class="valor" id="som">–</div><div class="barra"><i id="b-som"></i></div><div class="sub">bata palma perto do microfone</div></section>
-  <section class="card" id="c-acc"><h2>Acelerômetro (g)</h2>
-    <div class="eixo">X<div class="centro"><i id="b-ax"></i></div><span id="ax">–</span></div>
-    <div class="eixo">Y<div class="centro"><i id="b-ay"></i></div><span id="ay">–</span></div>
-    <div class="eixo">Z<div class="centro"><i id="b-az"></i></div><span id="az">–</span></div>
-    <div id="nivel"><div id="bolha"></div></div>
-  </section>
-  <section class="card pinos" id="c-pinos"><h2>Pinos a identificar (botão e slider): mexa na placa e veja qual acende</h2><div class="lista" id="pinos"></div></section>
-  <details><summary>log da serial</summary><div id="log"></div></details>
-</main>
+<div class="app">
+  <aside>
+    <div class="logo"><span class="marca">◆</span> BlackBoard</div>
+    <div class="rotulo">Menu</div>
+    <nav>
+      <button class="atual" data-aba="aba-sensores"><span class="ico">🎛️</span> Sensores</button>
+      <button data-aba="aba-ble"><span class="ico">📡</span> BLE</button>
+    </nav>
+    <div class="rodape"><span class="pisca" id="pisca"></span><span id="estado-lado">conectando...</span><div class="sub" style="margin-top:6px">BlackBoard Wisdom · ao vivo</div></div>
+  </aside>
+
+  <main>
+    <div class="topo">
+      <div>
+        <h1 id="titulo">Sensores</h1>
+        <p id="subtitulo">Leituras da BlackBoard Wisdom, atualizadas ao vivo.</p>
+      </div>
+      <span id="estado">conectando...</span>
+    </div>
+
+    <section id="aba-ble" class="escondida">
+      <div class="resumo">
+        <div class="card"><h2>Dispositivos</h2><div class="valor" id="ble-total">0</div><div class="sub">vistos nos últimos 2 min</div></div>
+        <div class="card ativo" id="c-corte"><h2>Corte (slider)</h2><div class="valor" id="ble-corte">-60</div><div class="sub">mexa o slider da placa</div></div>
+        <div class="card"><h2>Crítico</h2><div class="valor" id="ble-critico">0</div><div class="sub" id="sub-critico">acima do corte</div></div>
+        <div class="card"><h2>Alerta</h2><div class="valor" id="ble-alerta">0</div><div class="sub">10 dB abaixo do corte</div></div>
+        <div class="card"><h2>MAC aleatório</h2><div class="valor" id="ble-aleatorio">0</div><div class="sub">celulares que trocam de endereço</div></div>
+        <div class="card"><h2>Sem nome</h2><div class="valor" id="ble-semnome">0</div><div class="sub">suspeito ou beacon simples</div></div>
+      </div>
+      <div class="filtros">
+        <input type="search" id="ble-busca" placeholder="filtrar por nome, MAC ou fabricante">
+        <label><input type="checkbox" id="ble-proximos"> só crítico e alerta</label>
+        <span id="ble-mostrando"></span>
+      </div>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>Proximidade</th><th>Sinal</th><th>Dispositivo</th><th>MAC</th><th>Tipo de MAC</th><th>Fabricante</th><th>TX</th><th>Visto há</th></tr></thead>
+          <tbody id="ble-linhas"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div id="aba-sensores" class="grade">
+      <section class="card" id="c-temp"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div></section>
+      <section class="card" id="c-umid"><h2>Umidade</h2><div class="valor"><span id="umid">–</span><small> %</small></div><div class="barra"><i id="b-umid"></i></div></section>
+      <section class="card" id="c-luz"><h2>Luz</h2><div class="valor" id="luz">–</div><div class="barra"><i id="b-luz"></i></div><div id="cor"></div><div class="sub">cor percebida pelo sensor</div></section>
+      <section class="card" id="c-prox"><h2>Proximidade</h2><div class="valor" id="prox">–</div><div class="barra"><i id="b-prox"></i></div><div class="sub" id="prox-txt">aproxime a mão do sensor de gestos</div></section>
+      <section class="card" id="c-som"><h2>Som</h2><div class="valor" id="som">–</div><div class="barra"><i id="b-som"></i></div><div class="sub">bata palma perto do microfone</div></section>
+      <section class="card" id="c-acc"><h2>Acelerômetro (g)</h2>
+        <div class="eixo">X<div class="centro"><i id="b-ax"></i></div><span id="ax">–</span></div>
+        <div class="eixo">Y<div class="centro"><i id="b-ay"></i></div><span id="ay">–</span></div>
+        <div class="eixo">Z<div class="centro"><i id="b-az"></i></div><span id="az">–</span></div>
+        <div id="nivel"><div id="bolha"></div></div>
+      </section>
+      <section class="card pinos" id="c-pinos"><h2>Pinos a identificar (botão): mexa na placa e veja qual acende</h2><div class="lista" id="pinos"></div></section>
+      <details><summary>log da serial</summary><div id="log"></div></details>
+    </div>
+  </main>
+</div>
 <script>
   const $ = id => document.getElementById(id);
   const media = {};
@@ -167,19 +211,23 @@
   }
 
   // abas
+  const titulos = { 'aba-sensores': ['Sensores', 'Leituras da BlackBoard Wisdom, atualizadas ao vivo.'],
+                    'aba-ble': ['Auditoria BLE', 'Dispositivos Bluetooth por perto, com o corte vindo do slider da placa.'] };
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
     document.querySelectorAll('nav button').forEach(x => x.classList.toggle('atual', x === b));
     ['aba-sensores', 'aba-ble'].forEach(id => $(id).classList.toggle('escondida', id !== b.dataset.aba));
+    $('titulo').textContent = titulos[b.dataset.aba][0];
+    $('subtitulo').textContent = titulos[b.dataset.aba][1];
   });
 
   // corte de criticidade: vem do slider físico da placa; -60 até a placa mandar o seu
   let corte = -60;
   // BLE: classificação por RSSI; "crítico" é acima do corte, a faixa de alerta são os 10 dB abaixo dele
   function classe(rssi) {
-    if (rssi > corte) return ['critico', 'CRÍTICO', '#ef4444'];
-    if (rssi > corte - 10) return ['alerta', 'ALERTA', '#f59e0b'];
-    if (rssi > -90) return ['distante', 'INFO distante', '#60a5fa'];
-    return ['fraco', 'INFO fraco', '#6b7280'];
+    if (rssi > corte) return ['critico', 'CRÍTICO', '#e5484d'];
+    if (rssi > corte - 10) return ['alerta', 'ALERTA', '#e8a33d'];
+    if (rssi > -90) return ['distante', 'INFO distante', '#6c5ce7'];
+    return ['fraco', 'INFO fraco', '#b4b8c6'];
   }
   const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   // melhor palpite do tipo de aparelho, só com o que o anúncio já traz (sem conectar a ninguém)
@@ -211,7 +259,7 @@
     $('ble-semnome').textContent = conta(d => !d.nome);
     const busca = $('ble-busca').value.toLowerCase();
     const visiveis = lista
-      .filter(d => !$('ble-proximos').checked || d.rssi > -70)
+      .filter(d => !$('ble-proximos').checked || d.rssi > corte - 10)
       .filter(d => !busca || (d.nome + ' ' + d.addr + ' ' + d.fab).toLowerCase().includes(busca))
       .sort((a, b) => b.rssi - a.rssi);
     $('ble-mostrando').textContent = `mostrando ${visiveis.length} de ${lista.length}`;
@@ -232,12 +280,16 @@
     }).join('');
   }
 
+  function estado(ok, txt) {
+    [$('estado'), $('estado-lado')].forEach(e => { e.textContent = txt; e.className = e.id === 'estado' ? (ok ? 'on' : 'off') : ''; });
+    $('pisca').style.background = ok ? 'var(--ok)' : 'var(--erro)';
+  }
+
   let ultimo = 0;
   async function atualizar() {
     try {
       const r = await (await fetch('/linhas?desde=' + ultimo)).json();
-      $('estado').textContent = r.conectado ? '● conectado' : '● sem placa: ' + r.erro;
-      $('estado').className = r.conectado ? 'on' : 'off';
+      estado(r.conectado, r.conectado ? '● conectado' : '● sem placa');
       if (r.sensores) {
         desenhar(r.sensores);
         if (r.sensores.corte != null) {
@@ -253,8 +305,7 @@
         ultimo = id;
       }
     } catch (e) {
-      $('estado').textContent = '● painel fora do ar';
-      $('estado').className = 'off';
+      estado(false, '● painel fora do ar');
     }
   }
   setInterval(atualizar, 200);
