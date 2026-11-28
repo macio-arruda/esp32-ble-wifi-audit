@@ -22,7 +22,9 @@ Problema, ideação, escopo, funcionalidades com critério de aceite e riscos es
 | Tags, releases e CHANGELOG | seção [Versões](#versões) e [`ambiente/docs/CHANGELOG.md`](ambiente/docs/CHANGELOG.md) | feito |
 | README (instalação, configuração, uso, limitações, autores, uso de IA) | este arquivo | feito |
 | Tabela de testes | seção [Checklist de requisitos e evidências](#checklist-de-requisitos-e-evidências) | feito |
-| Vídeo de 3 a 5 minutos | a gravar | pendente |
+| Vídeo de 3 a 5 minutos | seção [Publicações](#publicações) | pendente |
+| Publicação no Hackster.io | [projeto no Hackster](https://www.hackster.io/mmsa/sentinela-de-laboratorio-esp32-e-firebase-e10d15) | feito |
+| Publicação no LinkedIn e no Lattes | seção [Publicações](#publicações) | pendente |
 
 ## Arquitetura
 
@@ -186,6 +188,16 @@ Uma tag e uma release por sprint, no [Versionamento Semântico](https://semver.o
 | v0.3.0 | 2. Conectividade e dados | Wi-Fi, Firebase, estado e histórico, Bluetooth remoto |
 | v0.4.0 | 3. Dashboard | tempo real, online/offline e gráficos com filtro |
 | v1.0.0 | 4. Comandos, alarmes e fechamento | comandos confirmados, alarme, gestos, login, regras e testes |
+
+## Publicações
+
+| Onde | Link | Data |
+|---|---|---|
+| Hackster.io | [Sentinela de Laboratório: ESP32 e Firebase](https://www.hackster.io/mmsa/sentinela-de-laboratorio-esp32-e-firebase-e10d15) | 28/11/2026 |
+| GitHub, release final | [v1.0.0](https://github.com/MPES-Grupo-4-Projeto-Fundacao-Pavel/construcao-software-1-basico/releases/tag/v1.0.0) e [todas as versões](https://github.com/MPES-Grupo-4-Projeto-Fundacao-Pavel/construcao-software-1-basico/releases) | 28/11/2026 |
+| LinkedIn | a incluir | |
+| Currículo Lattes (produção técnica) | a incluir | |
+| Vídeo da demonstração (3 a 5 min) | a incluir | |
 
 ## Autores
 
