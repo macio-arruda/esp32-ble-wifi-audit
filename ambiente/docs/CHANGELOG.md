@@ -6,6 +6,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ### Adicionado
 - Documento de especificação com ideação (`docs/especificacao.md`).
+- Documento do acesso remoto por Bluetooth: contrato, configuração por `.env` e prompt para reproduzir (`docs/bluetooth-remoto.md`).
 - Botão físico (GPIO 27) alterna o modo do display entre Sensores, BLE e Wi-Fi.
 - Classificação dos dispositivos BLE e das redes Wi-Fi pela falha de segurança anunciada, com o botão "Ver falhas" explicando cada uma.
 
@@ -16,6 +17,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - Dashboard na nuvem com login, tempo real e gráficos históricos.
 - Comandos do dashboard com confirmação e registro de eventos.
 - Migração do firmware para PlatformIO.
+- Aba do painel com Web Bluetooth para o acesso remoto, e o servidor Bluetooth no firmware (contrato em `docs/bluetooth-remoto.md`).
 
 ## [0.1.0] — 28/11/2026
 ### Adicionado
