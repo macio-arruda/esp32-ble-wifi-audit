@@ -138,6 +138,62 @@
 </style>
 </head>
 <body>
+<!-- Login: o painel só aparece para o usuário cadastrado no Firebase Authentication do projeto -->
+<div id="portao" style="position:fixed;inset:0;z-index:9999;background:var(--fundo,#f4f5f9);display:flex;align-items:center;justify-content:center;padding:16px">
+  <form id="portao-form" style="background:#fff;border:1px solid var(--borda,#e3e5ee);border-radius:16px;padding:28px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px">
+    <h2 style="margin:0;font-size:20px">Painel da placa</h2>
+    <div style="color:#7b8094;font-size:14px">Entre com o usuário do projeto no Firebase.</div>
+    <input id="portao-email" type="email" placeholder="e-mail" autocomplete="username" required style="padding:10px 14px;border:1px solid var(--borda,#e3e5ee);border-radius:10px;font:inherit">
+    <input id="portao-senha" type="password" placeholder="senha" autocomplete="current-password" required style="padding:10px 14px;border:1px solid var(--borda,#e3e5ee);border-radius:10px;font:inherit">
+    <button style="background:var(--acento,#6a5ae0);color:#fff;border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;cursor:pointer">Entrar</button>
+    <div id="portao-erro" style="color:#c0392b;font-size:14px;min-height:18px"></div>
+  </form>
+</div>
+<button id="portao-sair" hidden style="position:fixed;right:16px;bottom:16px;z-index:9998;background:#fff;border:1px solid var(--borda,#e3e5ee);border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer">Sair</button>
+<script src="/config.js"></script>
+<script>
+  (() => {
+    const CFG = window.CONFIG || {};
+    const q = id => document.getElementById(id);
+    const ERROS = {
+      INVALID_LOGIN_CREDENTIALS: 'E-mail ou senha incorretos.', EMAIL_NOT_FOUND: 'E-mail ou senha incorretos.',
+      INVALID_PASSWORD: 'E-mail ou senha incorretos.', USER_DISABLED: 'Usuário desativado.',
+      PASSWORD_LOGIN_DISABLED: 'O login por e-mail e senha não está ligado no Firebase.',
+      TOO_MANY_ATTEMPTS_TRY_LATER: 'Muitas tentativas. Aguarde e tente de novo.'
+    };
+    function liberar(email) {
+      q('portao').remove();
+      q('portao-sair').hidden = false;
+      q('portao-sair').textContent = 'Sair (' + email + ')';
+    }
+    q('portao-sair').onclick = () => { try { sessionStorage.removeItem('painel-sessao'); } catch (e) {} location.reload(); };
+    let s = null;
+    try { s = JSON.parse(sessionStorage.getItem('painel-sessao')); } catch (e) {}
+    if (s && s.expiraEm > Date.now()) { liberar(s.email); return; }   // sessão de 1 h, como o token do Firebase
+    if (!CFG.apiKey || CFG.apiKey.startsWith('COLE_AQUI')) {
+      q('portao-erro').textContent = 'Falta painel/config.js com a Web API key (copie de config.example.js).';
+      q('portao-form').querySelector('button').disabled = true;
+      return;
+    }
+    q('portao-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      q('portao-erro').textContent = 'entrando…';
+      try {
+        const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + CFG.apiKey, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: q('portao-email').value.trim(), password: q('portao-senha').value, returnSecureToken: true })
+        });
+        const j = await r.json();
+        if (!r.ok) {
+          const cod = ((j.error && j.error.message) || String(r.status)).split(' ')[0];
+          throw new Error(ERROS[cod] || 'Falha no login (' + cod + ').');
+        }
+        try { sessionStorage.setItem('painel-sessao', JSON.stringify({ email: j.email, expiraEm: Date.now() + j.expiresIn * 1000 })); } catch (e) {}
+        liberar(j.email);
+      } catch (err) { q('portao-erro').textContent = err.message; }
+    });
+  })();
+</script>
 <div class="app">
   <aside>
     <div class="logo"><span class="marca">◆</span> BlackBoard</div>

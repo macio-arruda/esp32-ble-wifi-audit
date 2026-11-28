@@ -3,3 +3,4 @@ build/
 .env
 sketches/*/secrets.h
 sketches/*/ble_config.h
+painel/config.js

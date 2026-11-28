@@ -125,6 +125,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             dados = {"conectado": estado["conectado"], "erro": estado["erro"], "sensores": estado["sensores"],
                      "ble": ble, "wifi": wifi, "linhas": novas}
             self.responder(json.dumps(dados).encode(), "application/json")
+        elif url.path == "/config.js":   # Web API key do Firebase para o login; arquivo fora do Git
+            arq = os.path.join(AQUI, "config.js")
+            corpo = open(arq, "rb").read() if os.path.exists(arq) else b"window.CONFIG = {};"
+            self.responder(corpo, "application/javascript; charset=utf-8")
         else:
             with open(os.path.join(AQUI, "index.html"), "rb") as f:
                 self.responder(f.read(), "text/html; charset=utf-8")
