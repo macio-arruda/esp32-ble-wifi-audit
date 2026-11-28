@@ -209,6 +209,37 @@ void vigiarBotao(void *) {        // tarefa própria: o loop é lento demais par
 // Saídas da BlackBoard Wisdom (pinagem oficial; botão 27, slider 39 e mic 36 batem com a varredura).
 const int RGB_R = 19, RGB_G = 23, RGB_B = 18;      // LED RGB
 const int BARRA[] = {13, 4, 16, 17};               // bar graph, do 25% ao 100%
+const int PINO_BUZZER = 25;   // buzzer na saída servo (achado com o sketch descobrir-buzzer)
+
+// Som do buzzer, numa tarefa própria para não travar o loop. Efeitos originais em estilo 8 bits:
+// arpejo de partida, "plim" de comando, blip de gesto, sirene de alarme e descida ao reconhecer o alarme.
+struct Nota { uint16_t f; uint16_t ms; };       // f = 0 encerra a melodia
+const Nota SOM_PARTIDA[]     = {{523, 80}, {659, 80}, {784, 80}, {1047, 80}, {1319, 200}, {0, 0}};
+const Nota SOM_COMANDO[]     = {{784, 70}, {1175, 140}, {0, 0}};
+const Nota SOM_GESTO[]       = {{1568, 45}, {2093, 45}, {0, 0}};
+const Nota SOM_RECONHECIDO[] = {{1047, 90}, {784, 90}, {523, 180}, {0, 0}};
+volatile const Nota *somPedido = nullptr;
+#define tocar(m) (somPedido = (m))   // macro: o pré-processador do .ino não gera protótipo antes da struct
+
+void tarefaSom(void *) {
+  bool estavaEmAlarme = false;
+  for (;;) {
+    if (alarme) {                                   // sirene: alterna grave e agudo a cada 250 ms
+      estavaEmAlarme = true;
+      tone(PINO_BUZZER, (millis() / 250) % 2 ? 2400 : 1600);
+      vTaskDelay(pdMS_TO_TICKS(25));
+      continue;
+    }
+    if (estavaEmAlarme) { noTone(PINO_BUZZER); estavaEmAlarme = false; somPedido = SOM_RECONHECIDO; }
+    const Nota *m = (const Nota *)somPedido;
+    if (m) {
+      somPedido = nullptr;
+      for (; m->f && !alarme; m++) { tone(PINO_BUZZER, m->f); vTaskDelay(pdMS_TO_TICKS(m->ms)); }
+      noTone(PINO_BUZZER);
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
 
 void corRGB(bool r, bool g, bool b) { digitalWrite(RGB_R, r); digitalWrite(RGB_G, g); digitalWrite(RGB_B, b); }
 
@@ -469,6 +500,9 @@ void setup() {
   xTaskCreatePinnedToCore(vigiarBotao, "botao", 2048, nullptr, 1, nullptr, 1);
   pinMode(RGB_R, OUTPUT); pinMode(RGB_G, OUTPUT); pinMode(RGB_B, OUTPUT);
   for (int p : BARRA) pinMode(p, OUTPUT);
+  pinMode(PINO_BUZZER, OUTPUT);
+  xTaskCreatePinnedToCore(tarefaSom, "som", 2048, nullptr, 1, nullptr, 1);
+  tocar(SOM_PARTIDA);            // a placa ligou
   tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   tela.setTextColor(SSD1306_WHITE);
   if (modoOp == "nuvem") {                 // modo nuvem: Wi-Fi + Firebase, sem BLE (TLS precisa da memória)
@@ -562,6 +596,7 @@ void loop() {
   const char *gesto = lerGesto();
   if (gesto) {                                          // cada gesto vira evento (log e events/ na nuvem)
     strncpy(ultimoGesto, gesto, sizeof ultimoGesto);
+    if (!alarme) tocar(SOM_GESTO);                       // confirma o gesto com um blip
     registrarEvento((String("gesto_") + gesto).c_str());
     if (alarme) alarme = false;                         // com alarme ativo, qualquer gesto reconhece
     else if (strcmp(gesto, "direita") == 0) modoTela = (modoTela + 1) % 3;   // mesmo efeito do botão
@@ -643,6 +678,7 @@ void loop() {
         if (campoStr(resp, "estado") == "pendente" && id != ultimoComando) {
           ultimoComando = id;
           executarComando(campoStr(resp, "tipo"), campoStr(resp, "valor"));
+          tocar(SOM_COMANDO);                            // confirma na placa que o comando chegou
           firebase("PATCH", cam, "{\"estado\":\"executado\",\"executado_em\":{\".sv\":\"timestamp\"}}");
           linha("comando executado: " + campoStr(resp, "tipo"));
         }

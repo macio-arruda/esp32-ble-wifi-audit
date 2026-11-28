@@ -12,6 +12,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - Login do Firebase também no painel local, com a mesma conta. Configuração em `ambiente/painel/config.js`, fora do Git.
 - Regras de acesso publicadas no Realtime Database: leitura e escrita só com usuário autenticado. `firebase/firebase.json` permite publicar pela CLI.
 - README com instalação, configuração, uso, limitações, autores, uso de IA e checklist de requisitos com evidências.
+- Buzzer na saída servo (GPIO 25, achado com o sketch `descobrir-buzzer`): sirene no alarme, som de reconhecimento, de partida, de comando recebido e de gesto, tocados numa tarefa própria para não travar o loop.
 
 ### Não concluído
 - Gestos laterais: no teste na placa só o gesto "baixo" foi reconhecido. Esquerda e direita precisam de calibração.

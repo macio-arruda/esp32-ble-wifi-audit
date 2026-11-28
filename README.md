@@ -24,7 +24,7 @@ Problema, ideação, escopo, funcionalidades com critério de aceite e riscos es
 | Tabela de testes | seção [Checklist de requisitos e evidências](#checklist-de-requisitos-e-evidências) | feito |
 | Vídeo de 3 a 5 minutos | seção [Publicações](#publicações) | pendente |
 | Publicação no Hackster.io | [projeto no Hackster](https://www.hackster.io/mmsa/sentinela-de-laboratorio-esp32-e-firebase-e10d15) | feito |
-| Publicação no LinkedIn e no Lattes | seção [Publicações](#publicações) | pendente |
+| Publicação no LinkedIn e no Lattes | seção [Publicações](#publicações) | LinkedIn feito; Lattes pendente |
 
 ## Arquitetura
 
@@ -127,6 +127,7 @@ Nenhuma credencial vai para o Git.
 - O **slider** ajusta o limite em uso. O bar graph mostra a posição e o LED RGB acompanha.
 - O **OLED** mostra as leituras, o modo de operação e o estado da conexão.
 - **Alarme de violação:** sacudir ou inclinar a placa dispara o alarme. O LED RGB fica vermelho, o OLED mostra a tela de alarme, o painel e o dashboard avisam e, no modo Nuvem, o evento é gravado em `events/`. Aproximar a mão do sensor de proximidade reconhece e silencia o alarme.
+- **Buzzer** (na saída servo, GPIO 25): sirene enquanto o alarme estiver ativo, descida de três notas quando ele é reconhecido, arpejo ao ligar, "plim" quando chega um comando do dashboard e blip a cada gesto. Os efeitos são originais, em estilo 8 bits.
 - **Gestos:** deslizar a mão sobre o sensor para a direita avança a tela do OLED, para a esquerda volta. Com alarme ativo, qualquer gesto o reconhece. Cada gesto é registrado como evento.
 
 **Login:** o dashboard e o painel local abrem numa tela de login e só mostram dados depois que o usuário cadastrado no Firebase entra. O botão Sair encerra a sessão.
@@ -195,7 +196,7 @@ Uma tag e uma release por sprint, no [Versionamento Semântico](https://semver.o
 |---|---|---|
 | Hackster.io | [Sentinela de Laboratório: ESP32 e Firebase](https://www.hackster.io/mmsa/sentinela-de-laboratorio-esp32-e-firebase-e10d15) | 28/11/2026 |
 | GitHub, release final | [v1.0.0](https://github.com/MPES-Grupo-4-Projeto-Fundacao-Pavel/construcao-software-1-basico/releases/tag/v1.0.0) e [todas as versões](https://github.com/MPES-Grupo-4-Projeto-Fundacao-Pavel/construcao-software-1-basico/releases) | 28/11/2026 |
-| LinkedIn | a incluir | |
+| LinkedIn | [postagem do projeto](https://lnkd.in/p/dPzziMjD) | 28/11/2026 |
 | Currículo Lattes (produção técnica) | a incluir | |
 | Vídeo da demonstração (3 a 5 min) | a incluir | |
 
