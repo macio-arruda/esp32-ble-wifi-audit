@@ -272,7 +272,7 @@
       <section class="card" id="c-temp"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div><div class="spark" id="sp-temp"></div></section>
       <section class="card" id="c-umid"><h2>Umidade</h2><div class="valor"><span id="umid">–</span><small> %</small></div><div class="spark" id="sp-umid"></div></section>
       <section class="card" id="c-luz"><h2>Luz</h2><div class="valor" id="luz">–</div><div class="spark" id="sp-luz"></div><div id="cor"></div><div class="sub">cor percebida pelo sensor</div></section>
-      <section class="card" id="c-prox"><h2>Proximidade</h2><div class="valor" id="prox">–</div><div class="barra"><i id="b-prox"></i></div><div class="sub" id="prox-txt">aproxime a mão do sensor de gestos</div></section>
+      <section class="card" id="c-prox"><h2>Proximidade</h2><div class="valor" id="prox">–</div><div class="barra"><i id="b-prox"></i></div><div class="sub" id="prox-txt">aproxime a mão do sensor de gestos</div><div class="sub" id="gesto-txt"></div></section>
       <section class="card" id="c-som"><h2>Som</h2><div class="valor" id="som">–</div><div class="spark" id="sp-som"></div><div class="sub">bata palma perto do microfone</div></section>
       <section class="card" id="c-acc"><h2>Acelerômetro (g)</h2>
         <div class="eixo">X<div class="centro"><i id="b-ax"></i></div><span id="ax">–</span></div>
@@ -331,6 +331,7 @@
     $('b-prox').style.width = pct(s.prox, 255);
     $('prox-txt').textContent = s.prox > 40 ? 'mão perto!' : 'aproxime a mão do sensor de gestos';
     captou('prox', s.prox, 20, $('c-prox'));
+    if (s.gesto) $('gesto-txt').textContent = 'último gesto: ' + s.gesto;   // deslize a mão sobre o sensor
 
     $('som').textContent = s.som;
     captou('som', s.som, 250, $('c-som'));

@@ -1,6 +1,6 @@
 // Lê os sensores da BlackBoard Wisdom e manda uma linha JSON por leitura na serial.
 // I2C em SDA 21 / SCL 22, sem bibliotecas externas:
-//   0x40 HTU21D (temperatura e umidade) · 0x39 APDS-9960 (luz RGB e proximidade) · 0x1D MMA8452Q (acelerômetro)
+//   0x40 HTU21D (temperatura e umidade) · 0x39 APDS-9960 (luz RGB, proximidade e gestos) · 0x1D MMA8452Q (acelerômetro)
 // Microfone no GPIO 36 (inferido), slider no GPIO 39, botão no GPIO 27 (alterna o modo do display).
 // Varredura BLE passiva numa tarefa à parte: uma linha {"ble":{...}} por dispositivo visto.
 // Precisa da partição huge_app (o Makefile já usa).
@@ -48,6 +48,8 @@ const int SEM_OVERRIDE = -1000;
 volatile int ledCmd = -1;    // cor do LED fixada por comando da nuvem: -1 auto, 0 apagado, 1 verde, 2 azul, 3 vermelho
 volatile bool alarme = false;    // alarme ativo (violação pelo acelerômetro), reconhecido pela mão no sensor
 char alarmeMotivo[16] = "";
+char ultimoGesto[10] = "";       // último gesto reconhecido pelo APDS-9960 (esquerda, direita, cima, baixo)
+volatile bool maoNoSensor = false;   // motor de gestos ativo: há uma mão sobre o sensor
 long ultimoComando = 0;      // id do último comando da nuvem já executado (não repetir após reinício)
 unsigned long ultimoCmdPoll = 0;
 BLECharacteristic *txChar = nullptr;
@@ -248,6 +250,52 @@ uint16_t apds16(uint8_t r) {
   return b[0] | (b[1] << 8);
 }
 
+// --- Gestos do APDS-9960 (motor de gestos, registradores 0xA0..0xAF e FIFO em 0xFC..0xFF) ---
+// O motor entra sozinho quando a proximidade passa de GPENTH e enche a FIFO com conjuntos U, D, L, R.
+// A cada volta do loop esvaziamos a FIFO e guardamos o primeiro e o último conjunto com sinal forte;
+// quando o motor sai (mão foi embora), a variação das razões (U-D) e (L-R) entre os dois dá a direção.
+const int GESTO_LIMIAR = 10;        // contagem mínima em todos os canais para o conjunto valer
+const int GESTO_SENSIB = 50;        // variação mínima da razão (em %) para virar gesto
+const bool GESTO_ESPELHAR = false;  // trocar esquerda e direita se o sensor estiver girado na placa
+int gestoPri[4], gestoUlt[4];       // primeiro e último conjunto (U, D, L, R) da passada atual
+bool gestoTem = false;
+
+void iniciarGestos() {
+  escrever(0x39, 0xA0, 40);     // GPENTH: entra no modo gesto com proximidade >= 40
+  escrever(0x39, 0xA1, 30);     // GEXTH: sai quando todos os canais caem abaixo de 30
+  escrever(0x39, 0xA2, 0x40);   // GCONF1: FIFO avisa com 4 conjuntos, sai no 1º abaixo do limiar
+  escrever(0x39, 0xA3, 0x43);   // GCONF2: ganho 4x, LED 100 mA, espera 8,4 ms entre conjuntos (FIFO dura ~300 ms)
+  escrever(0x39, 0xA6, 0xC9);   // GPULSE: pulsos de 32 us, 10 pulsos
+  escrever(0x39, 0xAA, 0x00);   // GCONF3: usa os quatro fotodiodos
+  escrever(0x39, 0xAB, 0x00);   // GCONF4: sem interrupção, GMODE controlado pela proximidade
+}
+
+// Lê a FIFO de gestos; devolve "esquerda", "direita", "cima", "baixo" ou nullptr se nenhum gesto terminou.
+const char *lerGesto() {
+  uint8_t gconf4 = 0, nivel = 0, buf[128];
+  lerBytes(0x39, 0xAB, &gconf4, 1);   // GMODE (bit 0) lido antes de esvaziar: se já saiu, tudo está na FIFO
+  maoNoSensor = gconf4 & 0x01;
+  lerBytes(0x39, 0xAE, &nivel, 1);    // GFLVL: conjuntos na FIFO (até 32)
+  if (nivel > 32) nivel = 32;
+  if (nivel && lerBytes(0x39, 0xFC, buf, nivel * 4)) {   // leitura em bloco a partir de GFIFO_U
+    for (int i = 0; i < nivel; i++) {
+      uint8_t *c = buf + i * 4;
+      if (c[0] > GESTO_LIMIAR && c[1] > GESTO_LIMIAR && c[2] > GESTO_LIMIAR && c[3] > GESTO_LIMIAR) {
+        if (!gestoTem) { for (int k = 0; k < 4; k++) gestoPri[k] = c[k]; gestoTem = true; }
+        for (int k = 0; k < 4; k++) gestoUlt[k] = c[k];
+      }
+    }
+  }
+  if (maoNoSensor || !gestoTem) return nullptr;   // gesto ainda em curso, ou nada guardado
+  gestoTem = false;
+  int *p = gestoPri, *u = gestoUlt;
+  int dUD = (u[0] - u[1]) * 100 / (u[0] + u[1]) - (p[0] - p[1]) * 100 / (p[0] + p[1]);
+  int dLR = (u[2] - u[3]) * 100 / (u[2] + u[3]) - (p[2] - p[3]) * 100 / (p[2] + p[3]);
+  if (abs(dLR) >= abs(dUD) && abs(dLR) >= GESTO_SENSIB) return (dLR > 0) != GESTO_ESPELHAR ? "direita" : "esquerda";
+  if (abs(dUD) >= GESTO_SENSIB) return dUD > 0 ? "baixo" : "cima";
+  return nullptr;                                 // mão parada sobre o sensor: sem direção
+}
+
 float eixo(uint8_t *b) {
   int16_t v = (int16_t)((b[0] << 8) | b[1]) >> 4;   // 12 bits com sinal
   return v / 1024.0;                                  // escala de ±2 g
@@ -412,7 +460,8 @@ void setup() {
   modoOp = prefs.getString("modo", "ble");   // modo salvo entre reinícios; padrão BLE
   Wire.begin(21, 22);
   escrever(0x39, 0x8F, 0x01);   // APDS: ganho de luz 4x
-  escrever(0x39, 0x80, 0x07);   // APDS: liga, luz e proximidade
+  iniciarGestos();               // APDS: parâmetros do motor de gestos
+  escrever(0x39, 0x80, 0x47);   // APDS: liga, luz, proximidade e gestos (bit GEN)
   escrever(0x1D, 0x2A, 0x01);   // MMA8452Q: modo ativo, ±2 g
   for (int p : candidatos) pinMode(p, INPUT);
   pinMode(PINO_BOTAO, INPUT_PULLUP);
@@ -509,7 +558,16 @@ void loop() {
   float mag = sqrtf(ax * ax + ay * ay + az * az);
   bool viol = fabs(mag - 1.0f) > 0.3f || az < 0.5f;     // sacudida ou inclinação forte
   if (viol && !alarme) { alarme = true; strncpy(alarmeMotivo, "violacao", sizeof alarmeMotivo); registrarEvento("violacao"); }
-  if (alarme && prox > 60) alarme = false;              // mão sobre o sensor de proximidade reconhece
+  const char *gesto = lerGesto();
+  if (gesto) {                                          // cada gesto vira evento (log e events/ na nuvem)
+    strncpy(ultimoGesto, gesto, sizeof ultimoGesto);
+    registrarEvento((String("gesto_") + gesto).c_str());
+    if (alarme) alarme = false;                         // com alarme ativo, qualquer gesto reconhece
+    else if (strcmp(gesto, "direita") == 0) modoTela = (modoTela + 1) % 3;   // mesmo efeito do botão
+    else if (strcmp(gesto, "esquerda") == 0) modoTela = (modoTela + 2) % 3;  // volta uma tela
+  }
+  // mão sobre o sensor reconhece; no modo gesto a proximidade congela, então vale também o motor ativo
+  if (alarme && (prox > 60 || maoNoSensor)) alarme = false;
 
   int minimo = 4095, maximo = 0;                     // nível do som: pico a pico em 20 ms
   unsigned long t0 = millis();
@@ -539,7 +597,8 @@ void loop() {
     n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, v);
     primeiro = false;
   }
-  snprintf(buf + n, sizeof buf - n, "},\"modo\":%d,\"op\":\"%s\"}", modoTela, modoOp.c_str());   // modo da tela + modo de operação
+  snprintf(buf + n, sizeof buf - n, "},\"modo\":%d,\"op\":\"%s\",\"gesto\":\"%s\"}",
+           modoTela, modoOp.c_str(), ultimoGesto);   // modo da tela + modo de operação + último gesto
   linha(buf);
 
   // TX do Bluetooth remoto: JSON dos sensores uma vez por segundo, enquanto houver cliente
