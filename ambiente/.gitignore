@@ -1,2 +1,5 @@
 build/
 .arduino/
+.env
+sketches/*/secrets.h
+sketches/*/ble_config.h

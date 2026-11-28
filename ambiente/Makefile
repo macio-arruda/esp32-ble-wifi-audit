@@ -10,8 +10,8 @@ RUN = docker compose run --rm -T esp32
 imagem:   ## constrói a imagem com a toolchain (uma vez)
 	docker compose build
 
-compilar: ## compila sketches/$(SKETCH)
-	$(RUN) arduino-cli compile --fqbn $(FQBN) --output-dir build/$(SKETCH) sketches/$(SKETCH)
+compilar: ## compila sketches/$(SKETCH) (nome e PIN do BLE vêm do .env como -D)
+	docker compose run --rm -T -e SKETCH=$(SKETCH) esp32 sh compilar-ble.sh
 
 ponte:    ## no host: expõe a porta USB da placa para o container (deixar rodando; religa se a placa reconectar)
 	./ponte.sh $(PORTA)

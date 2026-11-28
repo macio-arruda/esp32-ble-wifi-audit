@@ -11,6 +11,9 @@
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <BLEAdvertisedDevice.h>
+#include <BLEServer.h>
+#include <BLE2902.h>
+#include <BLESecurity.h>
 
 Adafruit_SSD1306 tela(128, 64, &Wire, -1);   // OLED I2C em 0x3C
 volatile int corteRSSI = -60;                // ajustado pelo slider, lido pela varredura BLE
@@ -21,6 +24,30 @@ volatile int inseguras = 0;                  // redes abertas ou WEP
 volatile int uiBleTotal = 0, uiBleCritico = 0, uiWifiTotal = 0, uiWifiInseg = 0;   // contagens vindas do painel, para o OLED bater com a tela
 volatile float ultTemp = 0, ultUmid = 0;     // últimas leituras, para a tela de sensores
 volatile int modoTela = 1;                   // 0 sensores, 1 BLE, 2 Wi-Fi: a página escolhe pela aba, o botão alterna
+
+// Acesso remoto por Bluetooth (Nordic UART Service) — ver docs/bluetooth-remoto.md
+#define NUS_SERVICE "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
+#define NUS_RX      "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
+#define NUS_TX      "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
+#if defined(__has_include)
+#  if __has_include("ble_config.h")
+#    include "ble_config.h"   // nome e PIN gerados do .env, fora do Git
+#  endif
+#endif
+#ifndef BLE_NOME
+#define BLE_NOME "sentinela-remota"
+#endif
+#ifndef BLE_PIN
+#define BLE_PIN "000000"
+#endif
+const int SEM_OVERRIDE = -1000;
+BLECharacteristic *txChar = nullptr;
+volatile bool clienteBLE = false;            // há um cliente remoto conectado?
+volatile int corteOverride = SEM_OVERRIDE;   // corte fixado pelo comando CORTE, por cima do slider
+char oledTexto[24] = "";                      // texto do comando OLED
+volatile unsigned long oledAte = 0;           // até quando mostrar o texto
+String rxBuf;                                 // acumula a linha recebida no RX
+unsigned long ultTx = 0;                      // temporização do TX (1x/s)
 
 SemaphoreHandle_t serialLivre;   // as duas tarefas escrevem na serial; uma linha por vez
 
@@ -121,8 +148,7 @@ void varrerWiFi() {   // uma passada de varredura Wi-Fi: uma linha {"wifi":{...}
 }
 
 void varrerBLE(void *) {
-  BLEDevice::init("");
-  BLEScan *scan = BLEDevice::getScan();
+  BLEScan *scan = BLEDevice::getScan();   // BLE já foi inicializado em initBLERemoto()
   scan->setAdvertisedDeviceCallbacks(new AoVer(), false);
   scan->setActiveScan(true);
   scan->setInterval(100);
@@ -131,6 +157,7 @@ void varrerBLE(void *) {
   WiFi.disconnect();
   int ciclo = 0;
   for (;;) {
+    if (clienteBLE) { delay(500); continue; }    // cliente remoto conectado: pausa BLE e Wi-Fi (um rádio só)
     if (++ciclo % 3 == 0) varrerWiFi();          // Wi-Fi a cada 3 ciclos, nunca junto do BLE (um rádio só)
     BLEScanResults *r = scan->start(5, false);   // 5 s de varredura, cada aparelho uma vez por ciclo
     int c = 0;
@@ -209,6 +236,93 @@ float eixo(uint8_t *b) {
   return v / 1024.0;                                  // escala de ±2 g
 }
 
+// --- Acesso remoto por Bluetooth: servidor GATT Nordic UART, protegido por PIN (docs/bluetooth-remoto.md) ---
+// As constantes e variáveis estão declaradas no topo (antes da varredura, que usa clienteBLE).
+
+// notifica uma linha ao cliente, quebrada em pedaços que cabem no MTU mínimo (20 bytes)
+void notificar(const String &msg) {
+  if (!clienteBLE || !txChar) return;
+  const int passo = 20;
+  for (int i = 0; i < (int)msg.length(); i += passo) {
+    int tam = min(passo, (int)msg.length() - i);
+    txChar->setValue((uint8_t *)(msg.c_str() + i), tam);
+    txChar->notify();
+    vTaskDelay(pdMS_TO_TICKS(8));
+  }
+}
+
+void processarComandoRemoto(String c) {   // RX: comandos do contrato
+  c.trim();
+  if (c.startsWith("OLED:")) {
+    String t = c.substring(5); if (t.length() > 20) t = t.substring(0, 20);
+    t.toCharArray(oledTexto, sizeof oledTexto);
+    oledAte = millis() + 5000;
+  } else if (c == "CORTE:AUTO") {
+    corteOverride = SEM_OVERRIDE;             // devolve o corte ao slider
+  } else if (c.startsWith("CORTE:")) {
+    int v = c.substring(6).toInt();
+    if (v >= -90 && v <= -40) corteOverride = v;
+  } else if (c.startsWith("MODO:")) {
+    String m = c.substring(5); m.trim();
+    if (m == "sensores") modoTela = 0;
+    else if (m == "ble") modoTela = 1;
+    else if (m == "wifi") modoTela = 2;
+  } else if (c == "PING") {
+    notificar("PONG\n");
+  }
+}
+
+class RxCB : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    String v = c->getValue().c_str();
+    for (int i = 0; i < (int)v.length(); i++) {
+      char ch = v[i];
+      if (ch == '\n') { processarComandoRemoto(rxBuf); rxBuf = ""; }
+      else if (rxBuf.length() < 80) rxBuf += ch;
+    }
+  }
+};
+
+class ServidorCB : public BLEServerCallbacks {
+  void onConnect(BLEServer *s) override {
+    clienteBLE = true;
+    BLEDevice::getScan()->stop();             // pausa a varredura ao conectar
+  }
+  void onDisconnect(BLEServer *s) override {
+    clienteBLE = false;
+    rxBuf = "";
+    BLEDevice::startAdvertising();            // volta a anunciar
+  }
+};
+
+void initBLERemoto() {
+  const char *nome = (strlen(BLE_NOME) > 0) ? BLE_NOME : "sentinela-remota";
+  BLEDevice::init(nome);
+  BLEDevice::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT_MITM);
+  BLESecurity *sec = new BLESecurity();
+  sec->setStaticPIN(strtoul(BLE_PIN, nullptr, 10));          // passkey estático do .env
+  sec->setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);  // Secure Connections + MITM + bonding
+  sec->setCapability(ESP_IO_CAP_OUT);
+  sec->setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+
+  BLEServer *srv = BLEDevice::createServer();
+  srv->setCallbacks(new ServidorCB());
+  BLEService *svc = srv->createService(NUS_SERVICE);
+  txChar = svc->createCharacteristic(NUS_TX, BLECharacteristic::PROPERTY_NOTIFY);
+  txChar->addDescriptor(new BLE2902());
+  txChar->setAccessPermissions(ESP_GATT_PERM_READ_ENCRYPTED);   // só com link criptografado
+  BLECharacteristic *rx = svc->createCharacteristic(NUS_RX, BLECharacteristic::PROPERTY_WRITE);
+  rx->setAccessPermissions(ESP_GATT_PERM_WRITE_ENCRYPTED);
+  rx->setCallbacks(new RxCB());
+  svc->start();
+
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(NUS_SERVICE);
+  adv->setScanResponse(true);
+  BLEDevice::startAdvertising();
+  Serial.println("BLE remoto: anunciando");   // sem imprimir o nome nem o PIN
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTimeout(30);        // leitura de comando não bloqueia o loop
@@ -224,6 +338,7 @@ void setup() {
   for (int p : BARRA) pinMode(p, OUTPUT);
   tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   tela.setTextColor(SSD1306_WHITE);
+  initBLERemoto();   // inicializa o BLE (com nome e PIN) e começa a anunciar, antes da varredura
   xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
 }
 
@@ -232,6 +347,11 @@ const int PINO_SLIDER = 39;
 void mostrar() {   // o display acompanha a aba aberta na página (modoTela)
   tela.clearDisplay();
   tela.setTextSize(1);
+  if (oledAte > millis() && oledTexto[0]) {   // mensagem vinda do comando OLED remoto (5 s)
+    tela.setCursor(0, 0);  tela.print("Mensagem BLE:");
+    tela.setTextSize(2); tela.setCursor(0, 26); tela.print(oledTexto);
+    tela.display(); return;
+  }
   if (modoTela == 0) {                 // Sensores
     tela.setCursor(0, 0);  tela.print("Sensores");
     tela.setTextSize(2);
@@ -288,8 +408,9 @@ void loop() {
 
   // slider (0..4095) vira o corte de RSSI: slider no mínimo = -90 dBm (tudo), no máximo = -40 dBm (só coladinho)
   int slider = analogRead(PINO_SLIDER);
-  corteRSSI = -90 + (long)slider * 50 / 4095;
-  atualizarSaidas(slider);        // bar graph e RGB seguem o slider ao vivo
+  // o corte vem do slider, a não ser que um comando BLE o tenha fixado (CORTE), até vir CORTE:AUTO
+  corteRSSI = (corteOverride != SEM_OVERRIDE) ? corteOverride : (-90 + (long)slider * 50 / 4095);
+  atualizarSaidas(slider);        // bar graph e RGB seguem o slider físico ao vivo
   ultTemp = temp; ultUmid = umid;
   lerComando();
   mostrar();
@@ -308,5 +429,17 @@ void loop() {
   }
   snprintf(buf + n, sizeof buf - n, "},\"modo\":%d}", modoTela);   // modo: o que o display mostra agora
   linha(buf);
+
+  // TX do Bluetooth remoto: JSON dos sensores uma vez por segundo, enquanto houver cliente
+  if (clienteBLE && millis() - ultTx >= 1000) {
+    ultTx = millis();
+    int som = maximo - minimo;
+    String j = "{\"temp\":" + String(temp, 1) + ",\"umid\":" + String(umid, 1) +
+               ",\"luz\":" + String(apds16(0x94)) + ",\"prox\":" + String(prox) +
+               ",\"som\":" + String(som) + ",\"ax\":" + String(eixo(a), 2) +
+               ",\"ay\":" + String(eixo(a + 2), 2) + ",\"az\":" + String(eixo(a + 4), 2) +
+               ",\"corte\":" + String(corteRSSI) + "}\n";
+    notificar(j);
+  }
   delay(100);
 }

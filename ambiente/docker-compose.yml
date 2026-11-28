@@ -11,6 +11,8 @@ services:
       - .:/work
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    env_file:
+      - .env         # BLE_NOME e BLE_PIN para a compilação; fora do Git
     environment:
       SKETCH: ${SKETCH:-ola}
       FQBN: ${FQBN:-esp32:esp32:esp32:PartitionScheme=huge_app}
@@ -25,6 +27,8 @@ services:
     volumes:
       - ..:/proj
       - pio-cache:/root/.platformio
+    env_file:
+      - .env         # BLE_NOME e BLE_PIN para a compilação; fora do Git
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
