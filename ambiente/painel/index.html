@@ -127,7 +127,7 @@
   /* aba Bluetooth remoto */
   .bt-conexao { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
   .bt-conexao .bt-info { flex: 1 1 220px; }
-  .bt-conexao input[type=text], .bt-cmd-linha input[type=text] { background: var(--fundo); border: 1px solid var(--borda); color: var(--texto); padding: 10px 14px; border-radius: 10px; font: inherit; min-width: 200px; }
+  .bt-conexao input[type=text], .bt-cmd-linha input[type=text] { background: var(--fundo); border: 1px solid var(--borda); color: var(--texto); padding: 10px 14px; border-radius: 10px; font: inherit; min-width: 240px; }
   .bt-btn { background: var(--acento); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
   .bt-btn.sec { background: var(--acento-fraco); color: var(--acento); }
   .bt-btn:disabled, .bt-cmd-linha input:disabled { opacity: .45; cursor: not-allowed; }
@@ -163,8 +163,18 @@
     };
     function liberar(email) {
       q('portao').remove();
-      q('portao-sair').hidden = false;
-      q('portao-sair').textContent = 'Sair (' + email + ')';
+      const sair = q('portao-sair');
+      sair.hidden = false;
+      sair.textContent = 'Sair';
+      sair.title = email;
+      const encaixar = () => {                       // o botão vai para a barra lateral, acima do rodapé
+        const rodape = document.querySelector('aside .rodape');
+        if (!rodape) return;
+        sair.style.cssText = 'margin:0 4px;background:transparent;border:1px solid var(--borda);border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;color:var(--fraco);cursor:pointer;text-align:left';
+        sair.innerHTML = 'Sair<small style="display:block;font-size:11px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + email + '</small>';
+        rodape.before(sair);
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', encaixar); else encaixar();
     }
     q('portao-sair').onclick = () => { try { sessionStorage.removeItem('painel-sessao'); } catch (e) {} location.reload(); };
     let s = null;
@@ -336,7 +346,7 @@
         <div class="eixo">Z<div class="centro"><i id="b-az"></i></div><span id="az">–</span></div>
         <div id="nivel"><div id="bolha"></div></div>
       </section>
-      <section class="card pinos" id="c-pinos"><h2>Pinos a identificar (botão): mexa na placa e veja qual acende</h2><div class="lista" id="pinos"></div></section>
+      <section class="card pinos" id="c-pinos" hidden><h2>Pinos a identificar (botão): mexa na placa e veja qual acende</h2><div class="lista" id="pinos"></div></section>
       <details><summary>log da serial</summary><div id="log"></div></details>
     </div>
   </main>
@@ -686,7 +696,7 @@
   });
 
   function estado(ok, txt) {
-    [$('estado'), $('estado-lado')].forEach(e => { e.textContent = txt; e.className = e.id === 'estado' ? (ok ? 'on' : 'off') : ''; });
+    [$('estado'), $('estado-lado')].forEach(e => { e.textContent = e.id === 'estado-lado' ? txt.replace(/^●\s*/, '') : txt; e.className = e.id === 'estado' ? (ok ? 'on' : 'off') : ''; });   // a lateral já tem a bolinha colorida
     $('pisca').style.background = ok ? 'var(--ok)' : 'var(--erro)';
   }
 

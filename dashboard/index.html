@@ -40,6 +40,7 @@
   .cmd { display: flex; flex-wrap: wrap; gap: 8px; }
   .cmd button, .cmd input { font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--borda); background: var(--painel); color: var(--texto); cursor: pointer; }
   .cmd input { cursor: text; min-width: 0; flex: 1; }
+  .cmd input[type=number] { flex: 0 0 76px; }   /* o corte de RSSI cabe inteiro (-60) ao lado dos botões */
   .cmd button:hover { border-color: var(--acento); color: var(--acento); }
   #cmd-status { font-variant-numeric: tabular-nums; }
   .alarme-banner { display: none; background: #fde4e4; border: 1px solid #f3b4b4; color: #c0392b; border-radius: 12px; padding: 14px 18px; font-weight: 700; margin-bottom: 20px; animation: pisca 1s steps(1) infinite; }

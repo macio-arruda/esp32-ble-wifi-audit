@@ -55,6 +55,7 @@
   .modo b { color: var(--acento); }
   .nota { margin: .9em 0 1.6em; font-size: .95em; color: var(--fraco); }
 
+  .arq-svg { flex: 1; display: flex; align-items: center; } .arq-svg svg { width: 100%; height: auto; max-height: 100%; }
   .nav { position: fixed; bottom: 14px; right: 18px; display: flex; gap: 8px; }
   .nav button { background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; }
   @media print { body { background: #fff; } .nav { display: none; } .slide { display: flex !important; flex-direction: column; box-shadow: none; page-break-after: always; width: 100%; } .palco { display: block; padding: 0; } }
@@ -101,16 +102,62 @@
   <section class="slide">
     <div class="rotulo">Como funciona</div>
     <h2>Arquitetura</h2>
-    <div class="arq">
-      <div class="no"><h3>Placa · ESP32</h3><ul><li>HTU21D, APDS-9960, MMA8452Q, microfone</li><li>OLED, LED RGB, bar graph, buzzer</li><li>Botão, slider e gestos</li></ul><div class="seta"><b>⇄</b>HTTPS<br>5 s</div></div>
-      <div class="no nuvem"><h3>Firebase Realtime DB</h3><ul><li><code>latest</code> e <code>status</code>: estado atual</li><li><code>history</code>: 1 amostra/min</li><li><code>events</code>: alarmes e gestos</li><li><code>comando</code>: pedido e confirmação</li></ul><div class="seta"><b>⇄</b>REST<br>+ login</div></div>
-      <div class="no web"><h3>Dashboard web</h3><ul><li>Login (Firebase Auth)</li><li>Tempo real e online/offline</li><li>Gráficos com filtro</li><li>Envia comandos e vê a confirmação</li></ul></div>
-      <div class="modos">
-        <div class="modo"><b>Modo Nuvem:</b> Wi-Fi, envio ao Firebase, comandos e sirene.</div>
-        <div class="modo"><b>Modo BLE:</b> auditoria de Bluetooth e Wi-Fi e acesso remoto com PIN.</div>
-      </div>
-    </div>
-    <div class="nota">Os dois modos se alternam porque Bluetooth e TLS não cabem juntos na memória do ESP32. Na máquina com a placa no USB, uma ponte serial alimenta o painel local (porta 8080). O firmware compila por PlatformIO ou Docker, sem IDE proprietária.</div>
+<div class="arq-svg"><svg viewBox="0 0 1200 470" role="img" aria-label="Arquitetura: placa, Firebase, dashboard, máquina local e cliente Bluetooth">
+  <defs>
+    <marker id="pt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4a4f66"/></marker>
+  </defs>
+  <style>
+    .t { font: 700 17px Inter, -apple-system, sans-serif; fill: #1f2333; }
+    .s { font: 500 14px Inter, -apple-system, sans-serif; fill: #4a4f66; }
+    .r { font: 500 13px Inter, -apple-system, sans-serif; fill: #6b7086; }
+    .l { stroke: #4a4f66; stroke-width: 2; fill: none; }
+  </style>
+  <!-- placa -->
+  <rect x="10" y="10" width="330" height="360" rx="14" fill="#fbfaff" stroke="#6a5ae0" stroke-width="2.5"/>
+  <text class="t" x="30" y="42">BlackBoard Wisdom (ESP32)</text>
+  <rect x="30" y="62" width="290" height="80" rx="10" fill="#fff" stroke="#c9c2f7"/>
+  <text class="t" x="46" y="92">Sensores</text><text class="s" x="46" y="118">HTU21D, APDS-9960, MMA8452Q, som</text>
+  <rect x="30" y="158" width="290" height="80" rx="10" fill="#fff" stroke="#c9c2f7"/>
+  <text class="t" x="46" y="188">Interface local</text><text class="s" x="46" y="214">OLED, botão, slider, LEDs, buzzer</text>
+  <rect x="30" y="254" width="290" height="96" rx="10" fill="#fff" stroke="#c9c2f7"/>
+  <text class="t" x="46" y="284">Rádio</text><text class="s" x="46" y="310">Wi-Fi (modo Nuvem)</text><text class="s" x="46" y="332">ou BLE (modo BLE)</text>
+  <!-- firebase -->
+  <rect x="470" y="10" width="300" height="160" rx="14" fill="#fdf3e6" stroke="#e08a1e" stroke-width="2.5"/>
+  <text class="t" x="490" y="42">Firebase Realtime Database</text>
+  <text class="s" x="490" y="72">devices/sentinela-01</text>
+  <text class="s" x="490" y="98">status · latest · history</text>
+  <text class="s" x="490" y="124">events · comando · config</text>
+  <text class="r" x="490" y="152">só com usuário autenticado</text>
+  <!-- dashboard -->
+  <rect x="890" y="25" width="300" height="130" rx="14" fill="#e8f7ef" stroke="#19a463" stroke-width="2.5"/>
+  <text class="t" x="910" y="57">Dashboard web</text>
+  <text class="s" x="910" y="85">login, tempo real, online/offline</text>
+  <text class="s" x="910" y="109">gráficos com filtro de período</text>
+  <text class="s" x="910" y="133">comandos com confirmação</text>
+  <!-- máquina local -->
+  <rect x="470" y="215" width="300" height="155" rx="14" fill="#f7f8fb" stroke="#9aa0b6" stroke-width="2"/>
+  <text class="t" x="490" y="245">Máquina que hospeda a placa</text>
+  <rect x="485" y="262" width="120" height="90" rx="10" fill="#fff" stroke="#c4c8d6"/>
+  <text class="t" x="499" y="295">Ponte serial</text><text class="s" x="499" y="320">RFC2217</text>
+  <rect x="645" y="262" width="110" height="90" rx="10" fill="#fff" stroke="#c4c8d6"/>
+  <text class="t" x="659" y="295">Painel local</text><text class="s" x="659" y="320">:8080</text>
+  <!-- cliente bluetooth -->
+  <rect x="890" y="255" width="300" height="90" rx="14" fill="#f7f8fb" stroke="#9aa0b6" stroke-width="2" stroke-dasharray="7 5"/>
+  <text class="t" x="910" y="290">Outra máquina</text><text class="s" x="910" y="316">aba Bluetooth do painel (Chrome)</text>
+  <!-- ligações -->
+  <path class="l" d="M340,80 L466,80" marker-end="url(#pt)"/>
+  <text class="r" x="354" y="68">estado a cada 5 s</text>
+  <path class="l" d="M470,140 L344,140" marker-end="url(#pt)"/>
+  <text class="r" x="354" y="162">comandos</text>
+  <path class="l" d="M770,90 L886,90" marker-start="url(#pt)" marker-end="url(#pt)"/>
+  <text class="r" x="782" y="78">HTTPS + login</text>
+  <path class="l" d="M340,307 L481,307" marker-end="url(#pt)"/>
+  <text class="r" x="354" y="295">USB serial</text>
+  <path class="l" d="M605,307 L641,307" marker-start="url(#pt)" marker-end="url(#pt)"/>
+  <path class="l" d="M1040,345 L1040,425 L175,425 L175,374" stroke-dasharray="7 5" marker-end="url(#pt)"/>
+  <text class="r" x="470" y="450">modo BLE: Nordic UART protegido por PIN</text>
+</svg></div>
+    <div class="nota"><b>Modo Nuvem:</b> Wi-Fi, envio ao Firebase, comandos e sirene. <b>Modo BLE:</b> auditoria de rádio e acesso remoto com PIN. Os dois se alternam porque Bluetooth e TLS não cabem juntos na memória do ESP32.</div>
     <div class="rodape"><span>Repositório: construcao-software-1-basico · Hackster.io: Sentinela de Laboratório</span><span>3 / 3</span></div>
   </section>
 
