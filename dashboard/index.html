@@ -44,7 +44,15 @@
   #cmd-status { font-variant-numeric: tabular-nums; }
   .alarme-banner { display: none; background: #fde4e4; border: 1px solid #f3b4b4; color: #c0392b; border-radius: 12px; padding: 14px 18px; font-weight: 700; margin-bottom: 20px; animation: pisca 1s steps(1) infinite; }
   @keyframes pisca { 50% { background: #fbd0d0; } }
+  [hidden] { display: none !important; }
+  .conta { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fraco); }
+  .conta button, .login button { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--borda); background: var(--painel); color: var(--texto); cursor: pointer; }
+  .login { max-width: 360px; width: calc(100% - 32px); margin: 40px auto; display: grid; gap: 10px; }
+  .login input { font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--borda); }
+  .login button { background: var(--acento); border-color: var(--acento); color: #fff; }
+  #login-erro { color: var(--erro); }
 </style>
+<script src="config.js"></script>
 </head>
 <body>
 <header>
@@ -52,11 +60,26 @@
     <span class="logo">◆</span>
     <div><h1>Sentinela de Laboratório</h1><p>Dashboard na nuvem · Firebase · <span id="dev">sentinela-01</span></p></div>
   </div>
-  <span class="selo" id="estado"><span class="pt"></span><span id="estado-txt">conectando…</span></span>
+  <div class="conta">
+    <span class="selo" id="estado"><span class="pt"></span><span id="estado-txt">sem login</span></span>
+    <span id="usuario"></span><button id="sair" hidden>Sair</button>
+  </div>
 </header>
 
-<main>
-  <div class="aviso" id="aviso-login">Acesso sem login (as regras do banco ainda estão abertas). O login por e-mail e senha entra quando a configuração do Firebase for ligada.</div>
+<div class="aviso" id="sem-config" style="max-width: 640px; margin: 40px auto;" hidden>
+  Falta a configuração do Firebase. Copie <code>dashboard/config.example.js</code> para <code>dashboard/config.js</code>,
+  cole a Web API key do projeto e recarregue a página. O passo a passo está no <code>README.md</code> do dashboard.
+</div>
+
+<form class="login card" id="tela-login" hidden>
+  <h2 style="margin: 0;">Entrar</h2>
+  <input id="email" type="email" placeholder="e-mail" autocomplete="username" required>
+  <input id="senha" type="password" placeholder="senha" autocomplete="current-password" required>
+  <button type="submit">Entrar</button>
+  <div class="sub" id="login-erro"></div>
+</form>
+
+<main id="painel" hidden>
   <div class="alarme-banner" id="alarme">⚠ ALARME — violação detectada na placa. Passe a mão no sensor da placa para reconhecer.</div>
 
   <div class="grade">
@@ -107,11 +130,65 @@
 <script>
   const BANCO = "https://mpes-26-2-grupo4-default-rtdb.firebaseio.com";
   const DEV = "sentinela-01";
+  const CFG = window.CONFIG || {};   // vem de config.js (fora do Git)
   const $ = id => document.getElementById(id);
   let janelaMin = 15;   // período dos gráficos, em minutos (0 = tudo)
 
-  async function ler(caminho, query = "") {
-    const r = await fetch(`${BANCO}/devices/${DEV}/${caminho}.json${query}`);
+  // ---- autenticação (RNF03): Firebase Auth pela API REST, e-mail e senha ----
+  const URL_LOGIN = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=';
+  const URL_RENOVA = 'https://securetoken.googleapis.com/v1/token?key=';
+  const ERROS = {
+    INVALID_LOGIN_CREDENTIALS: 'E-mail ou senha incorretos.',
+    EMAIL_NOT_FOUND: 'E-mail ou senha incorretos.',
+    INVALID_PASSWORD: 'E-mail ou senha incorretos.',
+    USER_DISABLED: 'Usuário desativado no Firebase.',
+    OPERATION_NOT_ALLOWED: 'O login por e-mail e senha não está ligado no Firebase Authentication.',
+    TOO_MANY_ATTEMPTS_TRY_LATER: 'Muitas tentativas. Aguarde um pouco e tente de novo.'
+  };
+  let sessao = null;     // { idToken, refreshToken, expiraEm, email }
+  let renovando = null;
+
+  function guardar(s) {
+    sessao = s;
+    try { sessionStorage.setItem('sessao', JSON.stringify(s)); } catch (e) {}
+  }
+
+  async function entrar(email, senha) {
+    const r = await fetch(URL_LOGIN + CFG.apiKey, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: senha, returnSecureToken: true })
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      const cod = ((j.error && j.error.message) || String(r.status)).split(' ')[0];
+      throw new Error(ERROS[cod] || `Falha no login (${cod}).`);
+    }
+    guardar({ idToken: j.idToken, refreshToken: j.refreshToken, expiraEm: Date.now() + j.expiresIn * 1000, email: j.email });
+  }
+
+  // devolve um idToken válido; renova pelo refresh token 5 min antes de expirar (o token dura 1 h)
+  async function token() {
+    if (Date.now() < sessao.expiraEm - 5 * 60000) return sessao.idToken;
+    renovando = renovando || (async () => {
+      const r = await fetch(URL_RENOVA + CFG.apiKey, {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(sessao.refreshToken)
+      });
+      const j = await r.json();
+      if (!r.ok) { sair(); throw new Error('sessão expirada'); }
+      guardar({ ...sessao, idToken: j.id_token, refreshToken: j.refresh_token, expiraEm: Date.now() + j.expires_in * 1000 });
+    })().finally(() => { renovando = null; });
+    await renovando;
+    return sessao.idToken;
+  }
+
+  function sair() {
+    try { sessionStorage.removeItem('sessao'); } catch (e) {}
+    location.reload();   // recarrega sem sessão: volta para a tela de login, sem dados na página
+  }
+
+  async function ler(caminho) {
+    const r = await fetch(`${BANCO}/devices/${DEV}/${caminho}.json?auth=${await token()}`);
     if (!r.ok) throw new Error(r.status);
     return r.json();
   }
@@ -141,6 +218,7 @@
       marcarEstado(online, ha);
     } catch (e) {
       marcarEstado(false, null);
+      if (e.message === '401') $('estado-txt').textContent = 'sem permissão no banco';
     }
   }
 
@@ -190,11 +268,11 @@
   async function enviarComando(tipo, valor) {
     let id = 1;
     try { const a = await ler('comando'); if (a && a.id) id = a.id + 1; } catch (e) {}
-    await fetch(`${BANCO}/devices/${DEV}/comando.json`, {
+    const r = await fetch(`${BANCO}/devices/${DEV}/comando.json?auth=${await token()}`, {
       method: 'PUT',
       body: JSON.stringify({ tipo, valor, id, estado: 'pendente', criado_em: { '.sv': 'timestamp' } })
     });
-    $('cmd-status').textContent = `enviado: ${tipo} ${valor} · aguardando a placa…`;
+    $('cmd-status').textContent = r.ok ? `enviado: ${tipo} ${valor} · aguardando a placa…` : `falha ao enviar (${r.status})`;
   }
   document.querySelectorAll('[data-led]').forEach(b => b.onclick = () => enviarComando('led', b.dataset.led));
   $('oled-env').onclick = () => { const t = $('oled-txt').value.trim(); if (t) enviarComando('oled', t); };
@@ -214,10 +292,39 @@
     } catch (e) {}
   }
 
-  tempoReal(); historico(); statusComando();
-  setInterval(tempoReal, 2000);
-  setInterval(statusComando, 2000);
-  setInterval(historico, 20000);
+  // só começa a ler o banco depois do login
+  function iniciar() {
+    $('tela-login').hidden = true;
+    $('painel').hidden = false;
+    $('sair').hidden = false;
+    $('usuario').textContent = sessao.email;
+    $('estado-txt').textContent = 'conectando…';
+    tempoReal(); historico(); statusComando();
+    setInterval(tempoReal, 2000);
+    setInterval(statusComando, 2000);
+    setInterval(historico, 20000);
+  }
+
+  $('sair').onclick = sair;
+  $('tela-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('login-erro').textContent = 'entrando…';
+    try {
+      await entrar($('email').value.trim(), $('senha').value);
+      $('senha').value = '';
+      $('login-erro').textContent = '';
+      iniciar();
+    } catch (err) {
+      $('login-erro').textContent = err.message;
+    }
+  });
+
+  if (!CFG.apiKey || CFG.apiKey.startsWith('COLE_AQUI')) {
+    $('sem-config').hidden = false;
+  } else {
+    try { sessao = JSON.parse(sessionStorage.getItem('sessao')); } catch (e) {}
+    if (sessao && sessao.refreshToken) iniciar(); else $('tela-login').hidden = false;
+  }
 </script>
 </body>
 </html>

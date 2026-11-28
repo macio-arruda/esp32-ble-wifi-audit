@@ -17,7 +17,7 @@ Problema, ideação, escopo, funcionalidades com critério de aceite e riscos es
 | Especificação com ideação | [`ambiente/docs/especificacao.md`](ambiente/docs/especificacao.md) | feito |
 | Arquitetura e estrutura dos dados | seção [Arquitetura](#arquitetura) abaixo e [`firebase/README.md`](firebase/README.md) | feito |
 | Firmware em PlatformIO, compilável do repositório | [`firmware/`](firmware/) | feito |
-| Dashboard e instruções de execução | [`dashboard/`](dashboard/) | feito, sem login |
+| Dashboard e instruções de execução | [`dashboard/`](dashboard/) | feito; login pronto, falta ligar no console |
 | Regras de acesso do banco | [`firebase/regras.json`](firebase/regras.json) | escritas, ainda não aplicadas no banco |
 | Tags, releases e CHANGELOG | [`ambiente/docs/CHANGELOG.md`](ambiente/docs/CHANGELOG.md) | changelog feito; tags e releases pendentes |
 | README (instalação, configuração, uso, limitações, autores, uso de IA) | este arquivo | feito |
@@ -114,7 +114,8 @@ Nenhuma credencial vai para o Git.
 
 1. **Wi-Fi e Firebase:** copie `firmware/include/secrets.example.h` para `secrets.h` e preencha a rede Wi-Fi de 2,4 GHz, a URL do banco, a chave do Realtime Database e o `DEVICE_ID`. No PlatformIO o arquivo fica em `firmware/include/secrets.h`. No Docker, em `ambiente/sketches/sensores/secrets.h`. Os dois caminhos estão no `.gitignore`.
 2. **Bluetooth remoto (opcional):** o nome e o PIN da placa ficam em `ambiente/.env`, fora do Git. Formato e cuidados em [`ambiente/docs/bluetooth-remoto.md`](ambiente/docs/bluetooth-remoto.md#configuração). Sem o `.env`, a placa usa um nome padrão.
-3. **Regras do banco:** cole o conteúdo de [`firebase/regras.json`](firebase/regras.json) no console do Firebase (Realtime Database, aba Regras) ou rode `firebase deploy --only database`. As regras exigem usuário autenticado para ler e escrever.
+3. **Regras do banco:** cole o conteúdo de [`firebase/regras.json`](firebase/regras.json) no console do Firebase (Realtime Database, aba Regras) ou rode `firebase deploy --only database` na pasta `firebase/`. As regras exigem usuário autenticado para ler e escrever. A placa continua gravando porque usa a chave do banco.
+4. **Login do dashboard:** no console, ligue o provedor E-mail/senha no Authentication e crie o usuário. Copie `dashboard/config.example.js` para `dashboard/config.js` (fora do Git) e cole a Web API key do projeto. Passo a passo em [`dashboard/README.md`](dashboard/README.md).
 
 ## Uso
 
@@ -124,6 +125,7 @@ Nenhuma credencial vai para o Git.
 - O **slider** ajusta o limite em uso. O bar graph mostra a posição e o LED RGB acompanha.
 - O **OLED** mostra as leituras, o modo de operação e o estado da conexão.
 - **Alarme de violação:** sacudir ou inclinar a placa dispara o alarme. O LED RGB fica vermelho, o OLED mostra a tela de alarme, o painel e o dashboard avisam e, no modo Nuvem, o evento é gravado em `events/`. Aproximar a mão do sensor de proximidade reconhece e silencia o alarme.
+- **Gestos:** deslizar a mão sobre o sensor para a direita avança a tela do OLED, para a esquerda volta. Com alarme ativo, qualquer gesto o reconhece. Cada gesto é registrado como evento.
 
 **Painel local** (`http://localhost:8080`, na máquina com a placa no USB): mostra sensores, a auditoria BLE e Wi-Fi com o botão "Ver falhas" e a troca de modo da placa ("Modo da placa"). Detalhes em [`ambiente/README.md`](ambiente/README.md#o-que-o-painel-faz).
 
@@ -140,7 +142,8 @@ Mostra os valores em tempo real, se a placa está online ou offline (offline ap�
 
 ## Limitações
 
-- **Autenticação (RNF03):** o dashboard ainda lê o banco sem login, e o banco segue em modo de teste. As regras de `firebase/regras.json` já exigem autenticação, mas só entram em vigor quando o Authentication por e-mail e senha for ligado e a tela de login for feita.
+- **Autenticação (RNF03):** a tela de login está pronta, mas o banco segue em modo de teste até alguém ligar o Authentication por e-mail e senha, criar o usuário e publicar `firebase/regras.json` no console.
+- **Gestos:** a orientação do sensor na placa e os limiares ainda precisam de calibração na placa. Se esquerda e direita saírem trocadas, basta mudar `GESTO_ESPELHAR` no firmware. Enquanto a mão está sobre o sensor, o valor de proximidade fica congelado.
 - **Nuvem e BLE se excluem:** a placa reinicia ao trocar de modo. No modo Nuvem não há auditoria de rádio nem Bluetooth remoto.
 - **Bluetooth remoto:** a placa ainda não força o pareamento ao conectar. Por isso os sensores chegam sem PIN e os comandos são recusados.
 - **Som:** o valor é um nível relativo do microfone, sem calibração. Não é dB.

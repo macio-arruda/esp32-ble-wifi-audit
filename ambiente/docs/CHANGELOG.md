@@ -19,9 +19,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - Dashboard na nuvem (`dashboard/`): lê o Firebase e mostra os sensores em tempo real, o estado online/offline e gráficos históricos de três grandezas com filtro de período (RF06/RF07).
 - Comandos do dashboard com confirmação (RF08/RF09): cor do LED, mensagem no OLED e corte de RSSI. O dashboard escreve o comando no Firebase, a placa (modo Nuvem) executa e marca como executado, e o dashboard mostra a confirmação.
 - Alarme de violação (RF10): sacudir ou inclinar a placa dispara o alarme — LED RGB vermelho e tela de alarme no OLED (local), aviso nas interfaces remotas (painel e dashboard) e registro do evento em `events/` do Firebase. Passar a mão no sensor de proximidade reconhece e silencia.
+- Gestos do APDS-9960: deslizar a mão para a direita ou a esquerda troca a tela do OLED; com alarme ativo, qualquer gesto o reconhece. Cada gesto vira evento (`events/` no modo Nuvem) e o último aparece no painel local.
+- Login por e-mail e senha no dashboard (RNF03), pela API REST do Firebase Auth, com renovação do token e botão Sair. A configuração web fica em `dashboard/config.js`, fora do Git. `firebase/firebase.json` permite publicar as regras pela CLI.
 
 ### Pendente (para as próximas versões)
-- Login por e-mail e senha no dashboard (depende de ligar o Authentication no Firebase) — RNF03.
+- Ligar o Authentication por e-mail e senha no console, criar o usuário, preencher `dashboard/config.js` e publicar `firebase/regras.json` (RNF03).
+- Validar os gestos e o alarme na placa (orientação do sensor e limiares).
 - Tags e releases das versões (v0.1.0 … v1.0.0) e CHANGELOG por versão.
 
 ## [0.1.0] — 28/11/2026
