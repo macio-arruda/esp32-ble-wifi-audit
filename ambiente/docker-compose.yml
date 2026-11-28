@@ -12,7 +12,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     env_file:
-      - .env         # BLE_NOME e BLE_PIN para a compilação; fora do Git
+      - path: .env   # BLE_NOME e BLE_PIN para a compilação; fora do Git
+        required: false   # só quem grava a placa tem o .env; o painel sobe sem ele
     environment:
       SKETCH: ${SKETCH:-ola}
       FQBN: ${FQBN:-esp32:esp32:esp32:PartitionScheme=huge_app}
@@ -28,7 +29,8 @@ services:
       - ..:/proj
       - pio-cache:/root/.platformio
     env_file:
-      - .env         # BLE_NOME e BLE_PIN para a compilação; fora do Git
+      - path: .env   # BLE_NOME e BLE_PIN para a compilação; fora do Git
+        required: false   # só quem grava a placa tem o .env; o painel sobe sem ele
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
