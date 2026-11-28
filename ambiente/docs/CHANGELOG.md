@@ -18,11 +18,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - Modo de operação alternável pelo painel (botão "Modo da placa"): BLE (auditoria + servidor remoto) ou Nuvem (envia ao Firebase). Como BLE e TLS não cabem juntos na memória do ESP32, os dois se alternam, a placa reinicia no modo escolhido (guardado na memória não-volátil) e o OLED mostra o modo e o estado da conexão.
 - Dashboard na nuvem (`dashboard/`): lê o Firebase e mostra os sensores em tempo real, o estado online/offline e gráficos históricos de três grandezas com filtro de período (RF06/RF07).
 - Comandos do dashboard com confirmação (RF08/RF09): cor do LED, mensagem no OLED e corte de RSSI. O dashboard escreve o comando no Firebase, a placa (modo Nuvem) executa e marca como executado, e o dashboard mostra a confirmação.
+- Alarme de violação (RF10): sacudir ou inclinar a placa dispara o alarme — LED RGB vermelho e tela de alarme no OLED (local), aviso nas interfaces remotas (painel e dashboard) e registro do evento em `events/` do Firebase. Passar a mão no sensor de proximidade reconhece e silencia.
 
 ### Pendente (para as próximas versões)
-- Uso do gesto para reconhecer alarme.
 - Login por e-mail e senha no dashboard (depende de ligar o Authentication no Firebase) — RNF03.
-- Alarme por limite sinalizado nas duas interfaces e registrado como evento (RF10).
+- Tags e releases das versões (v0.1.0 … v1.0.0) e CHANGELOG por versão.
 
 ## [0.1.0] — 28/11/2026
 ### Adicionado

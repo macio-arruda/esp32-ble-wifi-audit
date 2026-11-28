@@ -42,6 +42,8 @@
   .cmd input { cursor: text; min-width: 0; flex: 1; }
   .cmd button:hover { border-color: var(--acento); color: var(--acento); }
   #cmd-status { font-variant-numeric: tabular-nums; }
+  .alarme-banner { display: none; background: #fde4e4; border: 1px solid #f3b4b4; color: #c0392b; border-radius: 12px; padding: 14px 18px; font-weight: 700; margin-bottom: 20px; animation: pisca 1s steps(1) infinite; }
+  @keyframes pisca { 50% { background: #fbd0d0; } }
 </style>
 </head>
 <body>
@@ -55,6 +57,7 @@
 
 <main>
   <div class="aviso" id="aviso-login">Acesso sem login (as regras do banco ainda estão abertas). O login por e-mail e senha entra quando a configuração do Firebase for ligada.</div>
+  <div class="alarme-banner" id="alarme">⚠ ALARME — violação detectada na placa. Passe a mão no sensor da placa para reconhecer.</div>
 
   <div class="grade">
     <div class="card"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div></div>
@@ -129,6 +132,7 @@
         $('som').textContent = latest.som ?? '–';
         $('prox').textContent = latest.prox ?? '–';
         $('az').textContent = latest.az != null ? Number(latest.az).toFixed(2) : '–';
+        $('alarme').style.display = latest.alarme ? 'block' : 'none';   // aviso de alarme (RF10)
       }
       const agora = Date.now();
       const visto = status && status.visto_por_ultimo ? Number(status.visto_por_ultimo) : null;

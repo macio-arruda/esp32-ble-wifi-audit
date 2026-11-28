@@ -46,6 +46,8 @@ volatile int modoTela = 1;                   // 0 sensores, 1 BLE, 2 Wi-Fi: a p�
 #endif
 const int SEM_OVERRIDE = -1000;
 volatile int ledCmd = -1;    // cor do LED fixada por comando da nuvem: -1 auto, 0 apagado, 1 verde, 2 azul, 3 vermelho
+volatile bool alarme = false;    // alarme ativo (violação pelo acelerômetro), reconhecido pela mão no sensor
+char alarmeMotivo[16] = "";
 long ultimoComando = 0;      // id do último comando da nuvem já executado (não repetir após reinício)
 unsigned long ultimoCmdPoll = 0;
 BLECharacteristic *txChar = nullptr;
@@ -213,7 +215,8 @@ void atualizarSaidas(int slider) {
   int nivel = 4095 - slider;                       // inverte: ponta de cima enche a barra
   int acesos = (nivel * 4 + 2047) / 4095;          // 0..4 LEDs, arredondando
   for (int i = 0; i < 4; i++) digitalWrite(BARRA[i], i < acesos ? HIGH : LOW);
-  if (ledCmd >= 0) corRGB(ledCmd == 3, ledCmd == 1, ledCmd == 2);   // cor fixada por comando da nuvem
+  if (alarme) corRGB(true, false, false);               // alarme tem prioridade máxima: vermelho
+  else if (ledCmd >= 0) corRGB(ledCmd == 3, ledCmd == 1, ledCmd == 2);   // cor fixada por comando da nuvem
   else if (acesos >= 4) corRGB(true, false, false);     // 100% vermelho
   else if (acesos >= 2) corRGB(false, false, true);// 50% e 75% azul
   else if (acesos >= 1) corRGB(false, true, false);// 25% verde
@@ -393,6 +396,14 @@ void executarComando(const String &tipo, const String &valor) {
   }
 }
 
+// Registra um evento (alarme, etc.): no modo Nuvem grava em events/ do Firebase; sempre no log (RF10).
+void registrarEvento(const char *tipo) {
+  linha(String("EVENTO: ") + tipo);
+  if (modoOp == "nuvem" && WiFi.status() == WL_CONNECTED)
+    firebase("POST", String("/devices/") + DEVICE_ID + "/events",
+             String("{\"tipo\":\"") + tipo + "\",\"reconhecido\":false,\"ts\":{\".sv\":\"timestamp\"}}");
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTimeout(30);        // leitura de comando não bloqueia o loop
@@ -424,6 +435,12 @@ const int PINO_SLIDER = 39;
 void mostrar() {   // o display acompanha a aba aberta na página (modoTela)
   tela.clearDisplay();
   tela.setTextSize(1);
+  if (alarme) {                               // alarme tem prioridade máxima no display
+    tela.setTextSize(2); tela.setCursor(6, 6);  tela.print("! ALARME");
+    tela.setTextSize(1); tela.setCursor(0, 32); tela.print(alarmeMotivo);
+    tela.setCursor(0, 50); tela.print("mao no sensor p/ ok");
+    tela.display(); return;
+  }
   if (oledAte > millis() && oledTexto[0]) {   // mensagem vinda do comando OLED remoto (5 s)
     tela.setCursor(0, 0);  tela.print("Mensagem BLE:");
     tela.setTextSize(2); tela.setCursor(0, 26); tela.print(oledTexto);
@@ -487,6 +504,13 @@ void loop() {
   uint8_t prox = 0;
   lerBytes(0x39, 0x9C, &prox, 1);
 
+  // Alarme de violação (RF10): sacudir/mover a placa tira a aceleração do repouso (~1 g).
+  float ax = eixo(a), ay = eixo(a + 2), az = eixo(a + 4);
+  float mag = sqrtf(ax * ax + ay * ay + az * az);
+  bool viol = fabs(mag - 1.0f) > 0.3f || az < 0.5f;     // sacudida ou inclinação forte
+  if (viol && !alarme) { alarme = true; strncpy(alarmeMotivo, "violacao", sizeof alarmeMotivo); registrarEvento("violacao"); }
+  if (alarme && prox > 60) alarme = false;              // mão sobre o sensor de proximidade reconhece
+
   int minimo = 4095, maximo = 0;                     // nível do som: pico a pico em 20 ms
   unsigned long t0 = millis();
   while (millis() - t0 < 20) {
@@ -506,9 +530,9 @@ void loop() {
   char buf[512];
   int n = snprintf(buf, sizeof buf,
                    "{\"temp\":%.1f,\"umid\":%.1f,\"luz\":%u,\"r\":%u,\"g\":%u,\"b\":%u,\"prox\":%u,"
-                   "\"ax\":%.2f,\"ay\":%.2f,\"az\":%.2f,\"som\":%d,\"corte\":%d,\"pinos\":{",
+                   "\"ax\":%.2f,\"ay\":%.2f,\"az\":%.2f,\"som\":%d,\"corte\":%d,\"alarme\":%s,\"pinos\":{",
                    temp, umid, apds16(0x94), apds16(0x96), apds16(0x98), apds16(0x9A), prox,
-                   eixo(a), eixo(a + 2), eixo(a + 4), maximo - minimo, corteRSSI);
+                   ax, ay, az, maximo - minimo, corteRSSI, alarme ? "true" : "false");
   bool primeiro = true;
   for (int p : candidatos) {
     int v = analogRead(p);
@@ -538,8 +562,9 @@ void loop() {
       int som = maximo - minimo;
       String base = "\"temp\":" + String(temp, 1) + ",\"umid\":" + String(umid, 1) +
                     ",\"luz\":" + String(apds16(0x94)) + ",\"prox\":" + String(prox) +
-                    ",\"som\":" + String(som) + ",\"ax\":" + String(eixo(a), 2) +
-                    ",\"ay\":" + String(eixo(a + 2), 2) + ",\"az\":" + String(eixo(a + 4), 2);
+                    ",\"som\":" + String(som) + ",\"ax\":" + String(ax, 2) +
+                    ",\"ay\":" + String(ay, 2) + ",\"az\":" + String(az, 2) +
+                    ",\"alarme\":" + (alarme ? "true" : "false");
       String caminho = String("/devices/") + DEVICE_ID;
       int c1 = firebase("PUT", caminho + "/latest", "{" + base + ",\"ts\":{\".sv\":\"timestamp\"}}");
       firebase("PUT", caminho + "/status",
