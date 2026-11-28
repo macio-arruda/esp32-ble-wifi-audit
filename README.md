@@ -150,16 +150,21 @@ Mostra os valores em tempo real, se a placa está online ou offline (offline ap�
 
 ## Autores
 
+Grupo 4 do MPES 2026.2:
+
+- David Bezerra
 - Leonardo Pessoa Cavalcanti
 - Mácio Arruda
+- Pedro Henrique Guimarães Liberal
+- Victor Rodrigues
 
 ## Uso de IA generativa
 
-A dupla usou IA generativa (Claude, da Anthropic, pelo Claude Code) como apoio em:
+O grupo usou IA generativa (Claude, da Anthropic, pelo Claude Code) como apoio em:
 
 - montagem do ambiente Docker, da ponte serial e do painel local;
 - descoberta da pinagem da placa por varredura e escrita do firmware;
 - integração com o Firebase, dashboard e protocolo do Bluetooth remoto;
 - redação da documentação.
 
-As decisões de escopo, os testes na placa e a validação dos resultados foram da dupla, que responde por todo o conteúdo entregue.
+As decisões de escopo, os testes na placa e a validação dos resultados foram do grupo, que responde por todo o conteúdo entregue.
