@@ -2,7 +2,7 @@
 
 Além do USB, a placa aceita uma conexão Bluetooth LE de outra máquina, protegida por PIN. Quem hospeda a placa continua com ela plugada (energia, ponte serial e painel). Quem está por perto, a uns 10 metros, lê os sensores e manda comandos pelo Bluetooth.
 
-**Status (28/11/2026):** contrato definido neste documento. Lado da placa a cargo de quem hospeda a placa. Lado cliente (aba com Web Bluetooth no painel) a fazer.
+**Status (28/11/2026):** contrato definido neste documento. Lado da placa a cargo de quem hospeda a placa. Lado cliente pronto: aba **Bluetooth** do painel, testada só com um dispositivo simulado, porque ainda não havia uma placa anunciando.
 
 ## O que dá para fazer
 
@@ -77,7 +77,14 @@ No fim, me diga só se está anunciando. Não escreva o PIN em nenhuma resposta.
 
 ## Do outro lado
 
-O cliente é uma aba do painel que usa Web Bluetooth no Chrome (funciona em `localhost`, sem instalar nada). Ela pede o PIN no pareamento do sistema operacional, mostra os sensores recebidos no TX e envia os comandos no RX. Ainda não existe.
+O cliente é a aba **Bluetooth** do painel, que usa Web Bluetooth no Chrome (funciona em `localhost`, sem instalar nada). Para usar:
+
+1. Suba o painel na sua máquina (`make painel`) e abra `http://localhost:8080` no Chrome. A placa não precisa estar plugada nela.
+2. Entre na aba Bluetooth e clique em Conectar. Se souber o nome da placa, digite no campo, e a lista do Chrome mostra só as que começam com ele. Com o campo vazio a lista mostra todos os dispositivos por perto.
+3. Escolha a placa. O macOS pede o PIN no pareamento, porque o TX exige link criptografado.
+4. Os cards mostram os sensores que chegam no TX. À direita ficam os comandos: texto no OLED, corte de RSSI, tela do display e PING com o tempo de ida e volta.
+
+Só funciona no Chrome (ou outro navegador com Web Bluetooth), e a página precisa estar em `localhost` ou HTTPS.
 
 ## Limites
 

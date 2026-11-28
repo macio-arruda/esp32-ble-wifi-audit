@@ -117,6 +117,18 @@
     .logo { padding: 0; } .rotulo { display: none; } .rodape { display: none; }
     nav { flex-direction: row; } main { padding: 18px 16px; }
   }
+
+  /* aba Bluetooth remoto */
+  .bt-conexao { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+  .bt-conexao .bt-info { flex: 1 1 220px; }
+  .bt-conexao input[type=text], .bt-cmd-linha input[type=text] { background: var(--fundo); border: 1px solid var(--borda); color: var(--texto); padding: 10px 14px; border-radius: 10px; font: inherit; min-width: 200px; }
+  .bt-btn { background: var(--acento); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  .bt-btn.sec { background: var(--acento-fraco); color: var(--acento); }
+  .bt-btn:disabled, .bt-cmd-linha input:disabled { opacity: .45; cursor: not-allowed; }
+  .bt-cmds { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; margin-top: 18px; }
+  .bt-cmd-linha { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .bt-cmd-linha input[type=range] { flex: 1 1 140px; accent-color: var(--acento); }
+  #bt-log { font-family: ui-monospace, monospace; font-size: 13px; max-height: 220px; overflow-y: auto; color: var(--fraco); }
 </style>
 </head>
 <body>
@@ -128,6 +140,7 @@
       <button class="atual" data-aba="aba-sensores"><span class="ico">🎛️</span> Sensores</button>
       <button data-aba="aba-ble"><span class="ico">📡</span> BLE</button>
       <button data-aba="aba-wifi"><span class="ico">📶</span> Wi-Fi</button>
+      <button data-aba="aba-bt"><span class="ico">🔗</span> Bluetooth</button>
     </nav>
     <div class="rodape"><span class="pisca" id="pisca"></span><span id="estado-lado">conectando...</span><div class="sub" style="margin-top:6px">BlackBoard Wisdom · ao vivo</div></div>
   </aside>
@@ -192,6 +205,55 @@
           <thead><tr><th>Risco</th><th>Falhas</th><th>Sinal</th><th>Rede (SSID)</th><th>Segurança</th><th>Canal</th><th>BSSID</th><th>Visto há</th></tr></thead>
           <tbody id="wifi-linhas"></tbody>
         </table>
+      </div>
+    </section>
+
+    <section id="aba-bt" class="escondida">
+      <div class="card bt-conexao">
+        <div class="bt-info">
+          <h2>Conexão Bluetooth</h2>
+          <div id="bt-estado" class="sub">desconectado</div>
+          <div class="sub">Só no Chrome, a até uns 10 metros da placa. O macOS pede o PIN no pareamento. Se a placa não aparecer na lista, deixe o campo de nome vazio.</div>
+        </div>
+        <input type="text" id="bt-nome" placeholder="nome da placa (opcional)">
+        <button class="bt-btn" id="bt-conectar">Conectar</button>
+        <button class="bt-btn sec" id="bt-desconectar" disabled>Desconectar</button>
+      </div>
+      <div class="resumo">
+        <div class="card"><h2>Temperatura</h2><div class="valor"><span id="bt-temp">–</span><small> °C</small></div></div>
+        <div class="card"><h2>Umidade</h2><div class="valor"><span id="bt-umid">–</span><small> %</small></div></div>
+        <div class="card"><h2>Luz</h2><div class="valor" id="bt-luz">–</div></div>
+        <div class="card"><h2>Proximidade</h2><div class="valor" id="bt-prox">–</div></div>
+        <div class="card"><h2>Som</h2><div class="valor" id="bt-som">–</div></div>
+        <div class="card"><h2>Corte de RSSI</h2><div class="valor" id="bt-corte">–</div><div class="sub">o que a placa usa agora</div></div>
+        <div class="card"><h2>Acelerômetro (g)</h2><div class="sub" style="font-size:18px;color:var(--texto)" id="bt-acc">–</div></div>
+      </div>
+      <div class="bt-cmds">
+        <div class="card">
+          <h2>Comandos para a placa</h2>
+          <div class="sub">Texto no display (até 20 caracteres)</div>
+          <div class="bt-cmd-linha">
+            <input type="text" id="bt-oled" maxlength="20" placeholder="ola, placa" disabled>
+            <button class="bt-btn bt-cmd" id="bt-oled-enviar" disabled>Mostrar</button>
+          </div>
+          <div class="sub" style="margin-top:16px">Corte de RSSI, de -90 a -40 dBm: <b id="bt-corte-valor">-60</b></div>
+          <div class="bt-cmd-linha">
+            <input type="range" id="bt-corte-slider" class="bt-cmd" min="-90" max="-40" step="1" value="-60" disabled>
+            <button class="bt-btn sec bt-cmd" id="bt-corte-auto" disabled>Voltar ao slider da placa</button>
+          </div>
+          <div class="sub" style="margin-top:16px">Tela do display</div>
+          <div class="bt-cmd-linha">
+            <button class="bt-btn sec bt-cmd" data-modo="sensores" disabled>Sensores</button>
+            <button class="bt-btn sec bt-cmd" data-modo="ble" disabled>BLE</button>
+            <button class="bt-btn sec bt-cmd" data-modo="wifi" disabled>Wi-Fi</button>
+          </div>
+          <div class="sub" style="margin-top:16px">Teste de ida e volta</div>
+          <div class="bt-cmd-linha">
+            <button class="bt-btn sec bt-cmd" id="bt-ping" disabled>PING</button>
+            <span id="bt-ping-ms" class="sub">–</span>
+          </div>
+        </div>
+        <div class="card"><h2>Mensagens</h2><div id="bt-log"></div></div>
       </div>
     </section>
 
@@ -283,14 +345,15 @@
   // abas
   const titulos = { 'aba-sensores': ['Sensores', 'Leituras da BlackBoard Wisdom, atualizadas ao vivo.'],
                     'aba-ble': ['Auditoria BLE', 'Dispositivos Bluetooth por perto, classificados pela falha de segurança que anunciam. O slider da placa define o que conta como perto.'],
+                    'aba-bt': ['Bluetooth remoto', 'Conecta na placa por Bluetooth LE, a até uns 10 metros, para ler os sensores e mandar comandos.'],
                     'aba-wifi': ['Redes Wi-Fi', 'Redes por perto e uma checagem passiva de segurança, só pelo que elas anunciam.'] };
   function abrirAba(aba) {
     document.querySelectorAll('nav button').forEach(x => x.classList.toggle('atual', x.dataset.aba === aba));
-    ['aba-sensores', 'aba-ble', 'aba-wifi'].forEach(id => $(id).classList.toggle('escondida', id !== aba));
+    ['aba-sensores', 'aba-ble', 'aba-wifi', 'aba-bt'].forEach(id => $(id).classList.toggle('escondida', id !== aba));
     $('titulo').textContent = titulos[aba][0];
     $('subtitulo').textContent = titulos[aba][1];
     // avisa a placa qual aba está aberta, para o OLED acompanhar
-    fetch('/modo', { method: 'POST', body: aba.replace('aba-', '') }).catch(() => {});
+    if (aba !== 'aba-bt') fetch('/modo', { method: 'POST', body: aba.replace('aba-', '') }).catch(() => {});
   }
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => abrirAba(b.dataset.aba));
   abrirAba('aba-sensores');
@@ -618,6 +681,127 @@
     }
   }
   setInterval(atualizar, 200);
+
+  // Bluetooth remoto (Web Bluetooth): fala com a placa pelo serviço Nordic UART, conforme docs/bluetooth-remoto.md
+  (() => {
+    const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // o cliente escreve aqui
+    const TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // a placa notifica aqui
+    const q = id => document.getElementById(id);
+    const dec = new TextDecoder(), enc = new TextEncoder();
+    let dispositivo = null, rx = null, tx = null, buffer = '', pingInicio = 0;
+
+    function logar(texto) {
+      const log = q('bt-log'), linha = document.createElement('div');
+      linha.textContent = new Date().toLocaleTimeString('pt-BR') + '  ' + texto;
+      log.appendChild(linha);
+      while (log.childNodes.length > 200) log.removeChild(log.firstChild);
+      log.scrollTop = log.scrollHeight;
+    }
+    function estado(texto, ok) {
+      q('bt-estado').textContent = texto;
+      q('bt-estado').style.color = ok === undefined ? '' : (ok ? 'var(--ok)' : 'var(--erro)');
+    }
+    function ligado(sim) {
+      q('bt-conectar').disabled = sim;
+      q('bt-desconectar').disabled = !sim;
+      q('bt-oled').disabled = !sim;
+      document.querySelectorAll('#aba-bt .bt-cmd').forEach(b => b.disabled = !sim);
+    }
+
+    function mostrar(s) {
+      const num = (id, v, d) => { if (v != null) q(id).textContent = Number(v).toFixed(d); };
+      num('bt-temp', s.temp, 1); num('bt-umid', s.umid, 0);
+      if (s.luz != null) q('bt-luz').textContent = s.luz;
+      if (s.prox != null) q('bt-prox').textContent = s.prox;
+      if (s.som != null) q('bt-som').textContent = s.som;
+      if (s.corte != null) q('bt-corte').textContent = s.corte + ' dBm';
+      if (s.ax != null) q('bt-acc').textContent = [s.ax, s.ay, s.az].map(v => Number(v).toFixed(2)).join('  ');
+    }
+    function tratar(linha) {
+      if (linha === 'PONG') {
+        q('bt-ping-ms').textContent = Math.round(performance.now() - pingInicio) + ' ms';
+        logar('PONG');
+        return;
+      }
+      if (linha[0] === '{') {
+        try { mostrar(JSON.parse(linha)); return; } catch (e) { /* linha quebrada: cai no log */ }
+      }
+      logar(linha);
+    }
+    function aoReceber(ev) {                       // a linha pode chegar em vários pedaços
+      buffer += dec.decode(ev.target.value);
+      let i;
+      while ((i = buffer.indexOf('\n')) >= 0) {
+        const linha = buffer.slice(0, i).trim();
+        buffer = buffer.slice(i + 1);
+        if (linha) tratar(linha);
+      }
+      if (buffer.length > 2000) buffer = '';
+    }
+
+    async function enviar(comando) {
+      if (!rx) return;
+      const bytes = enc.encode(comando + '\n');
+      const escreve = c => rx.properties.write
+        ? (rx.writeValueWithResponse ? rx.writeValueWithResponse(c) : rx.writeValue(c))
+        : rx.writeValueWithoutResponse(c);
+      try {
+        const tam = rx.properties.write ? 100 : 20;    // com resposta, o sistema cuida de escrita longa; sem resposta, cabe no MTU mínimo
+        for (let i = 0; i < bytes.length; i += tam) await escreve(bytes.slice(i, i + tam));
+        logar('> ' + comando);
+      } catch (e) { logar('erro ao enviar: ' + e.message); }
+    }
+
+    function aoDesconectar() {
+      rx = tx = null;
+      buffer = '';
+      ligado(false);
+      estado('desconectado', false);
+      logar('desconectado');
+    }
+    async function conectar() {
+      if (!navigator.bluetooth) { estado('Este navegador não tem Web Bluetooth. Use o Chrome.', false); return; }
+      const nome = q('bt-nome').value.trim();
+      const opcoes = nome
+        ? { filters: [{ namePrefix: nome }], optionalServices: [NUS] }
+        : { acceptAllDevices: true, optionalServices: [NUS] };
+      try {
+        estado('escolha a placa na janela do Chrome...');
+        dispositivo = await navigator.bluetooth.requestDevice(opcoes);
+        dispositivo.addEventListener('gattserverdisconnected', aoDesconectar);
+        estado('conectando a ' + (dispositivo.name || 'dispositivo') + '...');
+        const servidor = await dispositivo.gatt.connect();
+        const servico = await servidor.getPrimaryService(NUS);
+        rx = await servico.getCharacteristic(RX);
+        tx = await servico.getCharacteristic(TX);
+        tx.addEventListener('characteristicvaluechanged', aoReceber);
+        estado('pareando: digite o PIN se o macOS pedir...');
+        await tx.startNotifications();             // exige link criptografado: o pareamento acontece aqui
+        ligado(true);
+        estado('conectado a ' + (dispositivo.name || 'dispositivo'), true);
+        logar('conectado');
+      } catch (e) {
+        estado('falhou: ' + e.message, false);
+        logar('erro: ' + e.message);
+        if (dispositivo && dispositivo.gatt && dispositivo.gatt.connected) dispositivo.gatt.disconnect();
+        ligado(false);
+      }
+    }
+
+    q('bt-conectar').onclick = conectar;
+    q('bt-desconectar').onclick = () => { if (dispositivo && dispositivo.gatt.connected) dispositivo.gatt.disconnect(); };
+    q('bt-oled-enviar').onclick = () => {
+      const texto = q('bt-oled').value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '').slice(0, 20);
+      if (texto) enviar('OLED:' + texto);
+    };
+    q('bt-oled').addEventListener('keydown', e => { if (e.key === 'Enter') q('bt-oled-enviar').click(); });
+    q('bt-corte-slider').oninput = e => { q('bt-corte-valor').textContent = e.target.value; };
+    q('bt-corte-slider').onchange = e => enviar('CORTE:' + e.target.value);
+    q('bt-corte-auto').onclick = () => enviar('CORTE:AUTO');
+    document.querySelectorAll('#aba-bt [data-modo]').forEach(b => b.onclick = () => enviar('MODO:' + b.dataset.modo));
+    q('bt-ping').onclick = () => { pingInicio = performance.now(); enviar('PING'); };
+  })();
 </script>
 </body>
 </html>
