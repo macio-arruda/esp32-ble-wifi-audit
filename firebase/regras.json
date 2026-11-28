@@ -1,0 +1,17 @@
+{
+  "rules": {
+    "_teste": { ".read": false, ".write": false },
+    "devices": {
+      "$deviceId": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "status":   { ".validate": "newData.hasChildren(['online', 'visto_por_ultimo'])" },
+        "latest":   {},
+        "history":  { "$pushId": { ".validate": "newData.hasChild('ts')" } },
+        "events":   { "$pushId": { ".validate": "newData.hasChildren(['ts', 'tipo'])" } },
+        "commands": { "$pushId": { ".validate": "newData.hasChildren(['tipo', 'estado'])" } },
+        "config":   {}
+      }
+    }
+  }
+}
