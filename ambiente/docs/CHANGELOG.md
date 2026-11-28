@@ -1,0 +1,25 @@
+# Changelog
+
+Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+## [Não lançado]
+
+### Adicionado
+- Documento de especificação com ideação (`docs/especificacao.md`).
+- Botão físico (GPIO 27) alterna o modo do display entre Sensores, BLE e Wi-Fi.
+- Classificação dos dispositivos BLE e das redes Wi-Fi pela falha de segurança anunciada, com o botão "Ver falhas" explicando cada uma.
+
+### Pendente (para as próximas versões)
+- LED RGB e bar graph: uso como estado e intensidade (pinos a descobrir).
+- Uso do gesto para reconhecer alarme.
+- Conexão Wi-Fi, relógio, envio ao Firebase e histórico.
+- Dashboard na nuvem com login, tempo real e gráficos históricos.
+- Comandos do dashboard com confirmação e registro de eventos.
+- Migração do firmware para PlatformIO.
+
+## [0.1.0] — 28/11/2026
+### Adicionado
+- Ambiente Docker da toolchain ESP32 (arduino-cli + esptool).
+- Ponte serial (macOS e Windows) com religação automática.
+- Painel web da serial: sensores, auditoria BLE e Wi-Fi, com gráficos em tempo real.
+- Display OLED acompanhando a aba aberta no navegador.
