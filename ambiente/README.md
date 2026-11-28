@@ -11,6 +11,7 @@ Este é o trabalho da disciplina de **Interoperabilidade** (MPES 2026.2, Grupo 4
 - **Wi-Fi:** lista as redes por perto e faz uma checagem passiva de segurança, marcando redes abertas e WEP como risco.
 - **Slider físico:** ajusta ao vivo o corte de RSSI que separa o que é crítico.
 - **Display OLED:** acompanha a aba aberta no navegador. Trocar de aba na página muda o que a placa mostra.
+- **Botão físico:** cada toque passa o display para o próximo modo (Sensores, BLE, Wi-Fi), sem depender da página.
 
 Tudo é passivo: o firmware só escuta o que os aparelhos já anunciam. Nunca conecta, nunca ataca.
 
@@ -57,7 +58,7 @@ O manual da RoboCore fica atrás de login, então a pinagem saiu de varredura (`
 | Display OLED SSD1306 | I2C `0x3C` | endereço padrão |
 | Microfone | GPIO 36 | oscila no meio da escala |
 | Slider (potenciômetro) | GPIO 39 | varreu 0 a 4095 ao mover |
-| Botão | a identificar | o painel mostra os pinos candidatos |
+| Botão | GPIO 27 | vai a 0 ao apertar (com pull-up interno) |
 
 Com o rádio (BLE ou Wi-Fi) ligado, só os pinos do bloco **ADC1** (32, 33, 34, 35, 36, 39) leem corretamente. Os do ADC2 devolvem lixo, por isso o firmware lê só esses.
 

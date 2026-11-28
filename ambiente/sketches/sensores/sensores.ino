@@ -1,7 +1,7 @@
 // Lê os sensores da BlackBoard Wisdom e manda uma linha JSON por leitura na serial.
 // I2C em SDA 21 / SCL 22, sem bibliotecas externas:
 //   0x40 HTU21D (temperatura e umidade) · 0x39 APDS-9960 (luz RGB e proximidade) · 0x1D MMA8452Q (acelerômetro)
-// Microfone no GPIO 36 (inferido). Botão e slider ainda não identificados: vão em "pinos".
+// Microfone no GPIO 36 (inferido), slider no GPIO 39, botão no GPIO 27 (alterna o modo do display).
 // Varredura BLE passiva numa tarefa à parte: uma linha {"ble":{...}} por dispositivo visto.
 // Precisa da partição huge_app (o Makefile já usa).
 #include <Wire.h>
@@ -114,9 +114,8 @@ const int PINO_MIC = 36;
 const int candidatos[] = {32, 33, 34, 35, 39};  // só ADC1: os únicos pinos que leem certo com o BLE ligado
 
 // Botão: cada toque passa o display para o próximo modo (sensores, BLE, Wi-Fi).
-const int PINO_BOTAO = -1;        // -1 = ainda não identificado: o firmware manda "dig" para achar o pino
-const int BOTAO_ATIVO = LOW;      // nível do pino com o botão apertado
-const int digitais[] = {0, 2, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 23, 25, 26, 27, 32, 33, 34, 35};
+const int PINO_BOTAO = 27;        // achado por varredura: o único pino digital que muda ao apertar
+const int BOTAO_ATIVO = LOW;      // apertado, o pino vai a 0
 
 void vigiarBotao(void *) {        // tarefa própria: o loop é lento demais para pegar um toque curto
   bool antes = false;
@@ -167,12 +166,8 @@ void setup() {
   escrever(0x39, 0x80, 0x07);   // APDS: liga, luz e proximidade
   escrever(0x1D, 0x2A, 0x01);   // MMA8452Q: modo ativo, ±2 g
   for (int p : candidatos) pinMode(p, INPUT);
-  if (PINO_BOTAO >= 0) {
-    pinMode(PINO_BOTAO, PINO_BOTAO < 34 ? (BOTAO_ATIVO == LOW ? INPUT_PULLUP : INPUT_PULLDOWN) : INPUT);   // 34 a 39 não têm pull interno
-    xTaskCreatePinnedToCore(vigiarBotao, "botao", 2048, nullptr, 1, nullptr, 1);
-  } else {
-    for (int p : digitais) pinMode(p, p < 34 ? INPUT_PULLUP : INPUT);
-  }
+  pinMode(PINO_BOTAO, INPUT_PULLUP);
+  xTaskCreatePinnedToCore(vigiarBotao, "botao", 2048, nullptr, 1, nullptr, 1);
   tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   tela.setTextColor(SSD1306_WHITE);
   xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
@@ -250,17 +245,7 @@ void loop() {
     n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, v);
     primeiro = false;
   }
-  n += snprintf(buf + n, sizeof buf - n, "},\"modo\":%d", modoTela);
-  if (PINO_BOTAO < 0) {             // sem botão identificado: nível digital de cada pino candidato
-    n += snprintf(buf + n, sizeof buf - n, ",\"dig\":{");
-    primeiro = true;
-    for (int p : digitais) {
-      n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, digitalRead(p));
-      primeiro = false;
-    }
-    n += snprintf(buf + n, sizeof buf - n, "}");
-  }
-  snprintf(buf + n, sizeof buf - n, "}");
+  snprintf(buf + n, sizeof buf - n, "},\"modo\":%d}", modoTela);   // modo: o que o display mostra agora
   linha(buf);
   delay(100);
 }
