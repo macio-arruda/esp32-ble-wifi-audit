@@ -17,11 +17,11 @@ Problema, ideação, escopo, funcionalidades com critério de aceite e riscos es
 | Especificação com ideação | [`ambiente/docs/especificacao.md`](ambiente/docs/especificacao.md) | feito |
 | Arquitetura e estrutura dos dados | seção [Arquitetura](#arquitetura) abaixo e [`firebase/README.md`](firebase/README.md) | feito |
 | Firmware em PlatformIO, compilável do repositório | [`firmware/`](firmware/) | feito |
-| Dashboard e instruções de execução | [`dashboard/`](dashboard/) | feito; login pronto, falta ligar no console |
-| Regras de acesso do banco | [`firebase/regras.json`](firebase/regras.json) | escritas, ainda não aplicadas no banco |
-| Tags, releases e CHANGELOG | [`ambiente/docs/CHANGELOG.md`](ambiente/docs/CHANGELOG.md) | changelog feito; tags e releases pendentes |
+| Dashboard e instruções de execução | [`dashboard/`](dashboard/) | feito, com login |
+| Regras de acesso do banco | [`firebase/regras.json`](firebase/regras.json) | feito, publicadas no banco |
+| Tags, releases e CHANGELOG | seção [Versões](#versões) e [`ambiente/docs/CHANGELOG.md`](ambiente/docs/CHANGELOG.md) | feito |
 | README (instalação, configuração, uso, limitações, autores, uso de IA) | este arquivo | feito |
-| Tabela de testes | a fazer | pendente |
+| Tabela de testes | seção [Checklist de requisitos e evidências](#checklist-de-requisitos-e-evidências) | feito |
 | Vídeo de 3 a 5 minutos | a gravar | pendente |
 
 ## Arquitetura
@@ -115,7 +115,7 @@ Nenhuma credencial vai para o Git.
 1. **Wi-Fi e Firebase:** copie `firmware/include/secrets.example.h` para `secrets.h` e preencha a rede Wi-Fi de 2,4 GHz, a URL do banco, a chave do Realtime Database e o `DEVICE_ID`. No PlatformIO o arquivo fica em `firmware/include/secrets.h`. No Docker, em `ambiente/sketches/sensores/secrets.h`. Os dois caminhos estão no `.gitignore`.
 2. **Bluetooth remoto (opcional):** o nome e o PIN da placa ficam em `ambiente/.env`, fora do Git. Formato e cuidados em [`ambiente/docs/bluetooth-remoto.md`](ambiente/docs/bluetooth-remoto.md#configuração). Sem o `.env`, a placa usa um nome padrão.
 3. **Regras do banco:** cole o conteúdo de [`firebase/regras.json`](firebase/regras.json) no console do Firebase (Realtime Database, aba Regras) ou rode `firebase deploy --only database` na pasta `firebase/`. As regras exigem usuário autenticado para ler e escrever. A placa continua gravando porque usa a chave do banco.
-4. **Login do dashboard:** no console, ligue o provedor E-mail/senha no Authentication e crie o usuário. Copie `dashboard/config.example.js` para `dashboard/config.js` (fora do Git) e cole a Web API key do projeto. Passo a passo em [`dashboard/README.md`](dashboard/README.md).
+4. **Login:** no console, ligue o provedor E-mail/senha no Authentication e crie o usuário. Copie `dashboard/config.example.js` para `dashboard/config.js` e `ambiente/painel/config.example.js` para `ambiente/painel/config.js` (os dois fora do Git) e cole a Web API key do projeto. Passo a passo em [`dashboard/README.md`](dashboard/README.md). O painel local precisa ser reiniciado depois (`docker compose restart painel`).
 
 ## Uso
 
@@ -126,6 +126,8 @@ Nenhuma credencial vai para o Git.
 - O **OLED** mostra as leituras, o modo de operação e o estado da conexão.
 - **Alarme de violação:** sacudir ou inclinar a placa dispara o alarme. O LED RGB fica vermelho, o OLED mostra a tela de alarme, o painel e o dashboard avisam e, no modo Nuvem, o evento é gravado em `events/`. Aproximar a mão do sensor de proximidade reconhece e silencia o alarme.
 - **Gestos:** deslizar a mão sobre o sensor para a direita avança a tela do OLED, para a esquerda volta. Com alarme ativo, qualquer gesto o reconhece. Cada gesto é registrado como evento.
+
+**Login:** o dashboard e o painel local abrem numa tela de login e só mostram dados depois que o usuário cadastrado no Firebase entra. O botão Sair encerra a sessão.
 
 **Painel local** (`http://localhost:8080`, na máquina com a placa no USB): mostra sensores, a auditoria BLE e Wi-Fi com o botão "Ver falhas" e a troca de modo da placa ("Modo da placa"). Detalhes em [`ambiente/README.md`](ambiente/README.md#o-que-o-painel-faz).
 
@@ -142,14 +144,48 @@ Mostra os valores em tempo real, se a placa está online ou offline (offline ap�
 
 ## Limitações
 
-- **Autenticação (RNF03):** a tela de login está pronta, mas o banco segue em modo de teste até alguém ligar o Authentication por e-mail e senha, criar o usuário e publicar `firebase/regras.json` no console.
-- **Gestos:** a orientação do sensor na placa e os limiares ainda precisam de calibração na placa. Se esquerda e direita saírem trocadas, basta mudar `GESTO_ESPELHAR` no firmware. Enquanto a mão está sobre o sensor, o valor de proximidade fica congelado.
+- **Login do painel local:** a tela de login protege a interface, mas o servidor do painel responde a quem estiver na própria máquina (`localhost`), sem token. O banco na nuvem, esse sim, recusa qualquer acesso sem login.
+- **Gestos:** no teste na placa só o gesto "baixo" foi reconhecido. Esquerda e direita precisam de calibração da distância e dos limiares. Se saírem trocadas, basta mudar `GESTO_ESPELHAR` no firmware. Enquanto a mão está sobre o sensor, o valor de proximidade fica congelado.
+- **Reconexão (RNF01):** o firmware depende da reconexão automática do Wi-Fi do ESP32. Não testamos derrubando a rede.
 - **Nuvem e BLE se excluem:** a placa reinicia ao trocar de modo. No modo Nuvem não há auditoria de rádio nem Bluetooth remoto.
 - **Bluetooth remoto:** a placa ainda não força o pareamento ao conectar. Por isso os sensores chegam sem PIN e os comandos são recusados.
 - **Som:** o valor é um nível relativo do microfone, sem calibração. Não é dB.
 - **Pinos analógicos:** com o rádio ligado, só o bloco ADC1 (pinos 32 a 39) lê corretamente.
-- **Versões:** ainda não há tags nem releases publicadas. O histórico de mudanças está no CHANGELOG.
 - **Auditoria de rádio:** é só escuta. A placa nunca conecta nem interage com aparelhos de terceiros.
+
+## Checklist de requisitos e evidências
+
+Testes feitos em 28/11/2026, entre 13:30 e 13:40, com a placa no USB, firmware da v1.0.0 e modo Nuvem. As evidências vêm do log da serial no painel local e do Firebase.
+
+| Requisito | Procedimento | Esperado | Obtido | Situação |
+|---|---|---|---|---|
+| RF01 sensores e atuadores | Ler a linha JSON da serial com a placa parada | Todas as grandezas presentes | `temp 25,7`, `umid 52,9`, `luz 75`, `prox 0`, `som 399`, `ax -0,02`, `ay -0,60`, `az 0,83`; OLED, LED RGB e bar graph acionados pelos testes abaixo | ✅ |
+| RF02 interface local | Apertar o botão | OLED muda de tela | `modo` passou de 1 para 0 às 13:34:16 | ✅ |
+| RF03 parâmetro na placa | Mover o slider de ponta a ponta | Corte de RSSI acompanha | corte de -90 a -40 dBm às 13:36:45 | ✅ |
+| RF04 estado na nuvem | Ler `latest/ts` no Firebase em sequência | Atualiza em até 5 s | intervalos de 4 e 5 s | ✅ |
+| RF05 histórico | Contar `history/` no Firebase | Uma amostra por minuto, com data e hora | 30 amostras, intervalos de 60 a 64 s, `ts` do servidor. Um minuto equilibra a cota gratuita com resolução para ver tendência | ✅ |
+| RF06 tempo real e online | Ler `status/visto_por_ultimo` e abrir o dashboard | Online com menos de 15 s | visto 6 s antes da leitura, dashboard mostra online | ✅ |
+| RF07 gráficos históricos | Abrir o dashboard e trocar o filtro | Três grandezas com filtro | temperatura, umidade e som, filtros 5 min, 15 min, 1 h e tudo | ✅ |
+| RF08 comandos | Enviar mensagem ao OLED pelo comando | Placa executa | "Teste RF08" executado | ✅ |
+| RF09 confirmação | Ler `comando/estado` depois do envio | `executado` com horário | executado 2,6 s depois de criado | ✅ |
+| RF10 alarme e evento | Sacudir a placa, depois pôr a mão sobre o sensor | Alarme nas duas interfaces e evento gravado | 3 eventos `violacao` em `events/` às 13:34:31, 13:34:42 e 13:34:47; alarme reconhecido em 4 a 10 s | ✅ |
+| Gestos (APDS-9960) | Passar a mão sobre o sensor nas quatro direções | Gesto reconhecido e registrado | `gesto_baixo` às 13:34:53, gravado em `events/`; esquerda e direita não reconhecidas | ⚠️ parcial |
+| RNF01 sem internet | Operar a placa no modo BLE, sem Wi-Fi conectado | Interface local e alarme funcionam | botão, slider e OLED funcionaram no modo BLE, sem Wi-Fi, nos testes de 27 e 28/11; alarme sem rede e reconexão não testados | ⚠️ parcial |
+| RNF02 botão sem travar | Apertar o botão durante os envios à nuvem | Resposta imediata | o botão roda numa tarefa própria, separada dos envios; a troca de tela foi registrada com a placa enviando à nuvem | ✅ |
+| RNF03 autenticação e regras | Ler o banco sem login, depois com o usuário | Sem login negado | antes das regras: HTTP 200; depois: HTTP 401 `Permission denied`. Com login, o dashboard carrega os dados | ✅ |
+| RNF04 credenciais fora do Git | Procurar chave e senha no histórico | Nada versionado | nenhuma credencial no histórico; `secrets.h`, `.env` e `config.js` no `.gitignore` | ✅ |
+
+## Versões
+
+Uma tag e uma release por sprint, no [Versionamento Semântico](https://semver.org/lang/pt-BR/). As tags foram aplicadas ao fim do trabalho, no commit que fechou cada sprint. O detalhe de cada versão está no [CHANGELOG](ambiente/docs/CHANGELOG.md).
+
+| Versão | Sprint | O que fechou |
+|---|---|---|
+| v0.1.0 | 0. Concepção | especificação, ambiente Docker, ponte serial e painel |
+| v0.2.0 | 1. Dispositivo e interface local | sensores, atuadores, OLED, botão, slider e firmware em PlatformIO |
+| v0.3.0 | 2. Conectividade e dados | Wi-Fi, Firebase, estado e histórico, Bluetooth remoto |
+| v0.4.0 | 3. Dashboard | tempo real, online/offline e gráficos com filtro |
+| v1.0.0 | 4. Comandos, alarmes e fechamento | comandos confirmados, alarme, gestos, login, regras e testes |
 
 ## Autores
 
