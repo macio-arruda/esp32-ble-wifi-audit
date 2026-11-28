@@ -83,6 +83,33 @@
   .selo { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
   .critico { background: #fde4e4; color: #c0392b; } .alerta { background: #fff1d6; color: #b7791f; }
   .distante { background: #e2edff; color: #2563eb; } .fraco { background: var(--fundo); color: var(--fraco); }
+  .ok { background: #dcf5e8; color: #128a52; }
+
+  /* botão "ver falhas" e a gaveta que explica cada uma */
+  .ver { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 5px 12px; border-radius: 9px; border: 1px solid var(--borda); background: var(--painel); color: var(--texto); }
+  .ver:hover { border-color: var(--acento); color: var(--acento); }
+  .ver b { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 999px; font-size: 12px; text-align: center; }
+  .ver.nada { color: var(--fraco); }
+  .legenda { margin-bottom: 16px; font-size: 14px; }
+  .legenda summary { font-weight: 600; }
+  .legenda ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 9px; color: var(--texto); }
+  .legenda .selo { display: inline-block; min-width: 104px; text-align: center; margin-right: 10px; }
+  .legenda p { margin: 12px 0 0; color: var(--fraco); }
+  dialog#gaveta { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(520px, 100vw); max-width: 100vw; border: 0; padding: 0; background: var(--fundo); color: var(--texto); box-shadow: -12px 0 40px rgba(20, 23, 40, .18); }
+  dialog#gaveta::backdrop { background: rgba(20, 23, 40, .35); }
+  .gaveta-topo { position: sticky; top: 0; background: var(--painel); border-bottom: 1px solid var(--borda); padding: 20px 22px; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+  .gaveta-topo h2 { margin: 8px 0 2px; font-size: 20px; }
+  .gaveta-topo .mac { font-size: 13px; }
+  #gaveta-fechar { font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid var(--borda); background: var(--painel); border-radius: 9px; padding: 7px 12px; color: var(--texto); }
+  .gaveta-corpo { padding: 18px 22px 28px; display: grid; gap: 14px; }
+  .porque { background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; padding: 14px 16px; font-size: 14px; line-height: 1.5; }
+  .falha { background: var(--painel); border: 1px solid var(--borda); border-left: 5px solid var(--borda); border-radius: 14px; padding: 14px 16px; }
+  .falha.g3 { border-left-color: #e5484d; } .falha.g2 { border-left-color: #e8a33d; } .falha.g1 { border-left-color: #2563eb; }
+  .falha h3 { margin: 0 0 10px; font-size: 15px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+  .falha dl { margin: 0; display: grid; gap: 8px; font-size: 14px; line-height: 1.45; }
+  .falha dt { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fraco); }
+  .falha dd { margin: 2px 0 0; }
+  .nota { font-size: 13px; color: var(--fraco); line-height: 1.5; }
 
   @media (max-width: 760px) {
     .app { grid-template-columns: 1fr; }
@@ -118,11 +145,21 @@
       <div class="resumo">
         <div class="card grafico"><h2>Dispositivos ao longo do tempo</h2><div class="linha-topo"><div class="valor" id="ble-total">0</div><div class="sub">vistos nos últimos 2 min</div></div><div class="spark" id="sp-ble"></div></div>
         <div class="card ativo" id="c-corte"><h2>Corte (slider)</h2><div class="valor" id="ble-corte">-60</div><div class="sub">mexa o slider da placa</div></div>
-        <div class="card"><h2>Crítico</h2><div class="valor" id="ble-critico">0</div><div class="sub" id="sub-critico">acima do corte</div></div>
-        <div class="card"><h2>Alerta</h2><div class="valor" id="ble-alerta">0</div><div class="sub">10 dB abaixo do corte</div></div>
-        <div class="card" id="c-rastreavel"><h2>Rastreáveis</h2><div class="valor" id="ble-rastreavel">0</div><div class="sub">MAC público fixo: dá para seguir</div></div>
-        <div class="card"><h2>Sem nome</h2><div class="valor" id="ble-semnome">0</div><div class="sub">suspeito ou beacon simples</div></div>
+        <div class="card" id="c-critico"><h2>Crítico</h2><div class="valor" id="ble-critico">0</div><div class="sub">falha grave e perto</div></div>
+        <div class="card"><h2>Alerta</h2><div class="valor" id="ble-alerta">0</div><div class="sub">falha que merece atenção</div></div>
+        <div class="card"><h2>Info</h2><div class="valor" id="ble-info">0</div><div class="sub">só exposição leve, ou nada</div></div>
+        <div class="card"><h2>Info distante</h2><div class="valor" id="ble-distante">0</div><div class="sub">longe demais para avaliar</div></div>
       </div>
+      <details class="card legenda">
+        <summary>Como classificamos cada dispositivo</summary>
+        <ul>
+          <li><span class="selo critico">CRÍTICO</span>tem uma falha grave e está perto (sinal acima do corte do slider), então a leitura é confiável.</li>
+          <li><span class="selo alerta">ALERTA</span>tem uma falha moderada, ou uma falha grave vista a média distância.</li>
+          <li><span class="selo distante">INFO</span>só exposições leves, ou nenhuma falha visível no anúncio.</li>
+          <li><span class="selo fraco">INFO distante</span>sinal fraco: de longe o anúncio chega incompleto, então não dá para afirmar o que há de errado.</li>
+        </ul>
+        <p>A proximidade sozinha não torna ninguém crítico: ela só diz o quanto dá para confiar no que foi visto. O botão "Ver falhas" de cada linha explica o que foi encontrado. Tudo é passivo: a placa só escuta o que o aparelho já anuncia e nunca se conecta a ele.</p>
+      </details>
       <div class="filtros">
         <input type="search" id="ble-busca" placeholder="filtrar por nome, MAC ou fabricante">
         <label><input type="checkbox" id="ble-proximos"> só crítico e alerta</label>
@@ -130,7 +167,7 @@
       </div>
       <div class="tabela">
         <table>
-          <thead><tr><th>Proximidade</th><th>Sinal</th><th>Dispositivo</th><th>MAC</th><th>Tipo de MAC</th><th>Fabricante</th><th>TX</th><th>Visto há</th></tr></thead>
+          <thead><tr><th>Classificação</th><th>Falhas</th><th>Sinal</th><th>Dispositivo</th><th>MAC</th><th>Fabricante</th><th>Visto há</th></tr></thead>
           <tbody id="ble-linhas"></tbody>
         </table>
       </div>
@@ -140,6 +177,7 @@
       <div class="resumo">
         <div class="card grafico"><h2>Redes ao longo do tempo</h2><div class="linha-topo"><div class="valor" id="wifi-total">0</div><div class="sub">no alcance da placa</div></div><div class="spark" id="sp-wifi"></div></div>
         <div class="card" id="c-wifi-inseg"><h2>Inseguras</h2><div class="valor" id="wifi-inseg">0</div><div class="sub">abertas ou WEP</div></div>
+        <div class="card"><h2>Com WPS</h2><div class="valor" id="wifi-wps">0</div><div class="sub">atalho que enfraquece a senha</div></div>
         <div class="card"><h2>Abertas</h2><div class="valor" id="wifi-aberta">0</div><div class="sub">sem senha</div></div>
         <div class="card"><h2>WPA2 ou melhor</h2><div class="valor" id="wifi-forte">0</div><div class="sub">protegidas</div></div>
         <div class="card"><h2>Canal mais cheio</h2><div class="valor" id="wifi-canal">–</div><div class="sub">onde há mais disputa</div></div>
@@ -151,7 +189,7 @@
       </div>
       <div class="tabela">
         <table>
-          <thead><tr><th>Risco</th><th>Sinal</th><th>Rede (SSID)</th><th>Segurança</th><th>Canal</th><th>BSSID</th><th>Visto há</th></tr></thead>
+          <thead><tr><th>Risco</th><th>Falhas</th><th>Sinal</th><th>Rede (SSID)</th><th>Segurança</th><th>Canal</th><th>BSSID</th><th>Visto há</th></tr></thead>
           <tbody id="wifi-linhas"></tbody>
         </table>
       </div>
@@ -174,6 +212,13 @@
     </div>
   </main>
 </div>
+<dialog id="gaveta" aria-labelledby="gaveta-titulo">
+  <div class="gaveta-topo">
+    <div><span class="selo" id="gaveta-selo"></span><h2 id="gaveta-titulo"></h2><div class="mac" id="gaveta-sub"></div></div>
+    <button id="gaveta-fechar">Fechar</button>
+  </div>
+  <div class="gaveta-corpo" id="gaveta-corpo"></div>
+</dialog>
 <script>
   const $ = id => document.getElementById(id);
   const media = {};
@@ -237,7 +282,7 @@
 
   // abas
   const titulos = { 'aba-sensores': ['Sensores', 'Leituras da BlackBoard Wisdom, atualizadas ao vivo.'],
-                    'aba-ble': ['Auditoria BLE', 'Dispositivos Bluetooth por perto, com o corte vindo do slider da placa.'],
+                    'aba-ble': ['Auditoria BLE', 'Dispositivos Bluetooth por perto, classificados pela falha de segurança que anunciam. O slider da placa define o que conta como perto.'],
                     'aba-wifi': ['Redes Wi-Fi', 'Redes por perto e uma checagem passiva de segurança, só pelo que elas anunciam.'] };
   function abrirAba(aba) {
     document.querySelectorAll('nav button').forEach(x => x.classList.toggle('atual', x.dataset.aba === aba));
@@ -252,14 +297,115 @@
 
   // corte de criticidade: vem do slider físico da placa; -60 até a placa mandar o seu
   let corte = -60;
-  // BLE: classificação por RSSI; "crítico" é acima do corte, a faixa de alerta são os 10 dB abaixo dele
-  function classe(rssi) {
-    if (rssi > corte) return ['critico', 'CRÍTICO', '#e5484d'];
-    if (rssi > corte - 10) return ['alerta', 'ALERTA', '#e8a33d'];
-    if (rssi > -90) return ['distante', 'INFO distante', '#6c5ce7'];
-    return ['fraco', 'INFO fraco', '#b4b8c6'];
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const GRAVIDADE = { 3: ['critico', 'grave'], 2: ['alerta', 'moderada'], 1: ['distante', 'leve'] };
+  const servicos = { '180d': 'monitor cardíaco', '180f': 'bateria / wearable', 'fd6f': 'rastreio de contato',
+    '1826': 'equipamento de ginástica', 'fe9f': 'dispositivo Google', '1812': 'teclado, mouse ou controle (HID)',
+    '1810': 'medidor de pressão', '1808': 'medidor de glicose', '1809': 'termômetro', '181a': 'sensor de ambiente' };
+  const saude = ['180d', '1810', '1808', '1809'];
+
+  // BLE: as falhas de segurança que dá para ver só pelo anúncio. Cada uma traz a gravidade (3 grave, 2 moderada, 1 leve),
+  // o que foi visto, por que é um problema e como corrigir. Nada aqui conecta ao aparelho.
+  function falhasBLE(d) {
+    const f = [];
+    const end = d.tipo || (d.aleatorio ? 'rpa' : 'pub');
+    if (end === 'pub') f.push({ g: 3, t: 'MAC público e fixo (rastreável)',
+      viu: `O endereço ${d.addr} é o de fábrica e nunca muda.`,
+      risco: 'Quem captar esse endereço em dois lugares sabe que é o mesmo aparelho, e assim dá para seguir os passos do dono. Os três primeiros bytes ainda entregam o fabricante.',
+      corrige: 'Ligar o endereço aleatório (privacidade BLE) no aparelho ou atualizar o firmware. Se ele não tiver essa opção, desligar o Bluetooth quando não estiver em uso.' });
+    if (end === 'est') f.push({ g: 2, t: 'MAC aleatório, mas que não troca',
+      viu: `O endereço ${d.addr} é aleatório do tipo estático: só muda quando o aparelho reinicia.`,
+      risco: 'Esconde o fabricante, mas continua igual por dias ou semanas. Durante esse tempo o aparelho pode ser seguido do mesmo jeito que um MAC fixo.',
+      corrige: 'Usar endereço privado resolvível, que troca sozinho a cada poucos minutos. Depende do fabricante oferecer isso no firmware.' });
+    if (d.flags > 0 && (d.flags & 1)) f.push({ g: 3, t: 'Pareamento aberto agora',
+      viu: 'O anúncio traz a marca de "descobrível por tempo limitado", que é o modo de pareamento.',
+      risco: 'É a porta aberta do Bluetooth: neste momento o aparelho aceita pedidos de pareamento de qualquer um por perto. Quem parear primeiro pode ganhar acesso ao que ele oferece.',
+      corrige: 'Terminar o pareamento com o aparelho certo ou sair do modo de pareamento. Só entrar nesse modo em lugar de confiança.' });
+    else if (d.flags > 0 && (d.flags & 2)) f.push({ g: 1, t: 'Sempre visível para conexão',
+      viu: 'O anúncio traz a marca de "descobrível sem prazo": o aparelho se oferece o tempo todo.',
+      risco: 'Qualquer celular por perto enxerga o aparelho e pode tentar conectar ou parear. É o comportamento normal de muitos celulares e fones, mas é uma porta que fica sempre à mostra.',
+      corrige: 'Desligar a visibilidade quando não for parear, ou exigir confirmação (código ou botão) para aceitar novas conexões.' });
+    if (d.nome) f.push({ g: 2, t: 'Nome exposto no anúncio',
+      viu: `O aparelho se anuncia como "${d.nome}".`,
+      risco: 'O nome costuma dizer o modelo e, muitas vezes, o dono ("iPhone de Fulano"). Junto do endereço, liga o aparelho a uma pessoa.',
+      corrige: 'Trocar o nome por um genérico nas configurações de Bluetooth do aparelho.' });
+    const md = d.md || '';
+    if (d.fab === 'Apple' && md.slice(4, 6) === '12') f.push({ g: 2, t: 'Rastreador por perto (Find My)',
+      viu: 'O anúncio é o da rede Find My da Apple, usado por AirTags e outros localizadores.',
+      risco: 'Se o rastreador não é seu e continua aparecendo conforme você se desloca, pode estar sendo usado para seguir alguém.',
+      corrige: 'Conferir se é um objeto conhecido. Um rastreador desconhecido que acompanha você deve ser localizado e desativado.' });
+    const s = (d.svc || '').slice(4, 8);
+    if (d.svc && saude.includes(s)) f.push({ g: 2, t: 'Serviço de saúde anunciado',
+      viu: `O anúncio declara o serviço ${s.toUpperCase()} (${servicos[s]}).`,
+      risco: 'Revela que a pessoa usa um aparelho de saúde, o que já é um dado sensível mesmo sem ler nenhuma medição.',
+      corrige: 'Anunciar o serviço só durante o pareamento, se o aparelho permitir essa configuração.' });
+    else if (d.svc) f.push({ g: 1, t: 'Serviço anunciado revela a função',
+      viu: `O anúncio declara o serviço ${esc(d.svc)}${servicos[s] ? ' (' + servicos[s] + ')' : ''}.`,
+      risco: 'Diz para que o aparelho serve antes de qualquer conexão, o que ajuda a escolher um alvo.',
+      corrige: 'Em geral faz parte do funcionamento normal. Só dá para reduzir no firmware do fabricante.' });
+    if (md && d.fab) f.push({ g: 1, t: 'Dados do fabricante identificam o aparelho',
+      viu: `O anúncio leva dados próprios de ${d.fab} (${md.slice(0, 16)}...).`,
+      risco: 'Mesmo com endereço aleatório, esses dados denunciam a marca e muitas vezes o tipo de aparelho e o que ele está fazendo.',
+      corrige: 'Faz parte dos recursos do fabricante (AirDrop, Handoff, pareamento rápido). Desligar o recurso reduz o que é anunciado.' });
+    if (d.tx != null && d.tx !== -127) f.push({ g: 1, t: 'Potência de transmissão anunciada',
+      viu: `O aparelho informa que transmite a ${d.tx} dBm.`,
+      risco: 'Comparando com o sinal recebido, quem escuta consegue estimar a que distância o aparelho está.',
+      corrige: 'Exposição pequena e comum. Só o fabricante pode tirar esse campo do anúncio.' });
+    return f.sort((a, b) => b.g - a.g);
   }
-  const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  // Classificação: a gravidade vem das falhas; a proximidade (o corte do slider) só diz se a leitura é confiável.
+  const MEDIA_DISTANCIA = 15;   // dB abaixo do corte em que ainda dá para avaliar o aparelho
+  function avaliar(d) {
+    const falhas = falhasBLE(d);
+    const pior = falhas.length ? falhas[0].g : 0;
+    const base = { falhas, pior };
+    if (d.rssi <= corte - MEDIA_DISTANCIA) return { ...base, cls: 'fraco', rotulo: 'INFO distante', ordem: 3, cor: '#b4b8c6',
+      motivo: `O sinal está fraco (${d.rssi} dBm, mais de ${MEDIA_DISTANCIA} dB abaixo do corte de ${corte} dBm). De longe o anúncio chega incompleto, então não dá para afirmar o que aflige este aparelho. O que aparece abaixo é só o que deu para ver.` };
+    const perto = d.rssi > corte;
+    const onde = perto ? `está perto (${d.rssi} dBm, acima do corte de ${corte} dBm)` : `está a média distância (${d.rssi} dBm, até ${MEDIA_DISTANCIA} dB abaixo do corte de ${corte} dBm)`;
+    if (pior === 3 && perto) return { ...base, cls: 'critico', rotulo: 'CRÍTICO', ordem: 0, cor: '#e5484d',
+      motivo: `Tem uma falha grave e ${onde}, então a leitura é confiável.` };
+    if (pior === 3) return { ...base, cls: 'alerta', rotulo: 'ALERTA', ordem: 1, cor: '#e8a33d',
+      motivo: `Tem uma falha grave, mas ${onde}. Chegue mais perto (ou baixe o corte no slider) para confirmar.` };
+    if (pior === 2) return { ...base, cls: 'alerta', rotulo: 'ALERTA', ordem: 1, cor: '#e8a33d',
+      motivo: `Tem uma falha moderada e ${onde}.` };
+    return { ...base, cls: 'distante', rotulo: 'INFO', ordem: 2, cor: '#2563eb',
+      motivo: falhas.length ? `Só exposições leves, e ${onde}.` : `Nenhuma falha visível no anúncio, e ${onde}.` };
+  }
+  function botaoFalhas(chave, falhas) {
+    if (!falhas.length) return `<button class="ver nada" data-chave="${esc(chave)}">Nenhuma visível</button>`;
+    return `<button class="ver" data-chave="${esc(chave)}">Ver falhas<b class="${GRAVIDADE[falhas[0].g][0]}">${falhas.length}</b></button>`;
+  }
+
+  // gaveta lateral com a explicação de cada falha do item escolhido
+  function abrirGaveta(titulo, sub, av, nota) {
+    $('gaveta-selo').className = 'selo ' + av.cls;
+    $('gaveta-selo').textContent = av.rotulo;
+    $('gaveta-titulo').innerHTML = titulo;
+    $('gaveta-sub').textContent = sub;
+    const cartoes = av.falhas.map(f => `<section class="falha g${f.g}">
+        <h3>${esc(f.t)}<span class="selo ${GRAVIDADE[f.g][0]}">${GRAVIDADE[f.g][1]}</span></h3>
+        <dl><div><dt>O que vimos</dt><dd>${esc(f.viu)}</dd></div>
+            <div><dt>Por que é um problema</dt><dd>${esc(f.risco)}</dd></div>
+            <div><dt>Como corrigir</dt><dd>${esc(f.corrige)}</dd></div></dl></section>`).join('');
+    $('gaveta-corpo').innerHTML = `<div class="porque"><b>Por que ${esc(av.rotulo)}:</b> ${esc(av.motivo)}</div>
+      ${cartoes || '<div class="porque">Nenhuma falha apareceu no que foi anunciado.</div>'}
+      <div class="nota">${esc(nota)}</div>`;
+    $('gaveta-corpo').scrollTop = 0;
+    if (!$('gaveta').open) $('gaveta').showModal();
+  }
+  $('gaveta-fechar').onclick = () => $('gaveta').close();
+  $('gaveta').addEventListener('click', e => { if (e.target === $('gaveta')) $('gaveta').close(); });   // clique fora fecha
+  const NOTA_BLE = 'Análise passiva: a placa só leu o que o aparelho anuncia para todos e não se conectou a ele. Outras falhas podem existir e só apareceriam com um teste autorizado.';
+  const NOTA_WIFI = 'Análise passiva: tudo isso vem do anúncio que a própria rede transmite, por isso vale mesmo de longe. A placa não se conecta nem testa senhas.';
+  // a tabela é redesenhada o tempo todo, então o toque é capturado no corpo dela (pointerdown não se perde no redesenho)
+  const atuais = { ble: {}, wifi: {} };
+  function ligarBotoes(idCorpo, abrir) {
+    const achar = e => { const b = e.target.closest && e.target.closest('button.ver'); if (b) abrir(b.dataset.chave); };
+    $(idCorpo).addEventListener('pointerdown', achar);
+    $(idCorpo).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') achar(e); });
+  }
   // melhor palpite do tipo de aparelho, só com o que o anúncio já traz (sem conectar a ninguém)
   function tipo(d) {
     if (d.nome) return esc(d.nome);
@@ -281,35 +427,40 @@
     return '<span style="color:var(--fraco)">não identificado</span>';
   }
   function desenharBLE(lista) {
-    const conta = f => lista.filter(f).length;
+    lista.forEach(d => d.av = avaliar(d));
+    atuais.ble = Object.fromEntries(lista.map(d => [d.addr, d]));
+    const conta = cls => lista.filter(d => d.av.cls === cls).length;
     $('ble-total').textContent = lista.length;
-    $('ble-critico').textContent = conta(d => d.rssi > corte);
-    $('ble-alerta').textContent = conta(d => d.rssi <= corte && d.rssi > corte - 10);
-    $('ble-rastreavel').textContent = conta(d => !d.aleatorio);
-    $('c-rastreavel').classList.toggle('ativo', conta(d => !d.aleatorio) > 0);
-    $('ble-semnome').textContent = conta(d => !d.nome);
+    $('ble-critico').textContent = conta('critico');
+    $('ble-alerta').textContent = conta('alerta');
+    $('ble-info').textContent = conta('distante');
+    $('ble-distante').textContent = conta('fraco');
+    $('c-critico').classList.toggle('ativo', conta('critico') > 0);
     const busca = $('ble-busca').value.toLowerCase();
     const visiveis = lista
-      .filter(d => !$('ble-proximos').checked || d.rssi > corte - 10)
+      .filter(d => !$('ble-proximos').checked || d.av.ordem <= 1)
       .filter(d => !busca || (d.nome + ' ' + d.addr + ' ' + d.fab).toLowerCase().includes(busca))
-      .sort((a, b) => b.rssi - a.rssi);
+      .sort((a, b) => a.av.ordem - b.av.ordem || b.rssi - a.rssi);
     $('ble-mostrando').textContent = `mostrando ${visiveis.length} de ${lista.length}`;
     const agora = Date.now() / 1000;
-    $('ble-linhas').innerHTML = visiveis.map(d => {
-      const [cls, rotulo, cor] = classe(d.rssi);
+    const html = visiveis.map(d => {
       const largura = Math.max(0, Math.min(100, (d.rssi + 100) / 70 * 100));
       const linha = d.ha > 15 ? 'velho' : (agora - d.primeiro < 6 ? 'novo' : '');
       return `<tr class="${linha}">
-        <td><span class="selo ${cls}">${rotulo}</span></td>
-        <td><span class="sinal"><i style="width:${largura}%;background:${cor}"></i></span>${d.rssi} dBm</td>
+        <td><span class="selo ${d.av.cls}">${d.av.rotulo}</span></td>
+        <td>${botaoFalhas(d.addr, d.av.falhas)}</td>
+        <td><span class="sinal"><i style="width:${largura}%;background:${d.av.cor}"></i></span>${d.rssi} dBm</td>
         <td>${tipo(d)}</td>
         <td class="mac">${esc(d.addr)}</td>
-        <td>${d.aleatorio ? 'aleatório (privado)' : '<span style="color:#c0392b">público (rastreável)</span>'}</td>
         <td>${esc(d.fab) || '–'}</td>
-        <td>${d.tx === -127 ? '–' : d.tx + ' dBm'}</td>
         <td>${d.ha} s</td></tr>`;
     }).join('');
+    if (html !== desenharBLE.ultimo) { $('ble-linhas').innerHTML = html; desenharBLE.ultimo = html; }
   }
+  ligarBotoes('ble-linhas', addr => {
+    const d = atuais.ble[addr];
+    if (d) abrirGaveta(tipo(d), `${d.addr} · ${d.fab || 'fabricante não anunciado'} · ${d.rssi} dBm`, d.av, NOTA_BLE);
+  });
 
   // Wi-Fi: tradução do tipo de segurança e checagem passiva de risco (só pelo que a rede anuncia)
   const seguranca = ['Aberta', 'WEP', 'WPA', 'WPA2', 'WPA / WPA2', 'WPA2 empresa', 'WPA3', 'WPA2 / WPA3', 'WAPI', 'OWE'];
@@ -320,7 +471,47 @@
     if (enc === 9) return ['distante', 'ABERTA CIFRADA', 'sem senha, mas o tráfego vai cifrado (OWE)'];
     return ['ok', 'OK', ''];
   }
+  // Wi-Fi: as falhas que o próprio anúncio da rede entrega
+  function falhasWifi(w) {
+    const f = [];
+    if (w.enc === 0) f.push({ g: 3, t: 'Rede aberta (sem senha)',
+      viu: 'A rede se anuncia sem nenhuma proteção.',
+      risco: 'É a porta aberta do Wi-Fi: qualquer um entra, e quem estiver por perto consegue ler o tráfego que não for cifrado pelo próprio site ou aplicativo.',
+      corrige: 'Ativar WPA2 ou WPA3 com senha forte no roteador. Para visitantes, criar uma rede de convidados separada e com senha.' });
+    if (w.enc === 1) f.push({ g: 3, t: 'Criptografia WEP (quebrada)',
+      viu: 'A rede usa WEP, o primeiro padrão de segurança do Wi-Fi.',
+      risco: 'O WEP foi quebrado há muitos anos: a senha pode ser descoberta em minutos só escutando a rede. Na prática, equivale a uma rede aberta.',
+      corrige: 'Trocar para WPA2 ou WPA3 no roteador. Se o equipamento só oferece WEP, está na hora de substituí-lo.' });
+    if (w.enc === 2 || w.enc === 4) f.push({ g: 2, t: 'Aceita WPA antigo (TKIP)',
+      viu: `A rede se anuncia como ${seguranca[w.enc]}.`,
+      risco: 'O WPA original usa TKIP, que tem fraquezas conhecidas. Enquanto a rede aceitar esse modo, um aparelho pode ser forçado a usar a proteção mais fraca.',
+      corrige: 'Configurar o roteador para aceitar somente WPA2 (AES) ou WPA3.' });
+    if (w.wps) f.push({ g: 2, t: 'WPS ligado',
+      viu: 'O anúncio da rede informa que o WPS está ativo.',
+      risco: 'O WPS deixa entrar com um PIN de 8 dígitos no lugar da senha. Esse PIN pode ser adivinhado por tentativa, o que anula uma senha forte.',
+      corrige: 'Desligar o WPS nas configurações do roteador.' });
+    if (!w.ssid) f.push({ g: 1, t: 'Rede com nome oculto',
+      viu: 'A rede transmite sem divulgar o nome (SSID).',
+      risco: 'Ocultar o nome não protege: a rede continua visível, e os aparelhos que a conhecem passam a perguntar por ela em todo lugar, expondo o nome.',
+      corrige: 'Deixar o nome visível e confiar em uma boa senha com WPA2 ou WPA3.' });
+    if (w.enc === 9) f.push({ g: 1, t: 'Aberta, mas cifrada (OWE)',
+      viu: 'A rede não pede senha, mas usa OWE para cifrar o tráfego de cada aparelho.',
+      risco: 'O tráfego não vai em claro, porém qualquer um ainda pode entrar na rede.',
+      corrige: 'Adequado para redes públicas. Para rede privada, usar WPA2 ou WPA3 com senha.' });
+    return f.sort((a, b) => b.g - a.g);
+  }
+  function avaliarWifi(w) {
+    const falhas = falhasWifi(w);
+    const pior = falhas.length ? falhas[0].g : 0;
+    let [cls, rotulo, motivo] = risco(w.enc);
+    if (cls === 'ok' && w.wps) [cls, rotulo, motivo] = ['alerta', 'WPS', 'a senha é boa, mas o WPS abre um atalho'];
+    if (cls === 'ok') motivo = falhas.length ? 'só uma exposição leve' : 'usa proteção atual e nenhuma falha apareceu no anúncio';
+    return { falhas, pior, cls, rotulo, motivo: motivo.charAt(0).toUpperCase() + motivo.slice(1) + '.' };
+  }
   function desenharWifi(lista) {
+    lista.forEach(w => w.av = avaliarWifi(w));
+    atuais.wifi = Object.fromEntries(lista.map(w => [w.bssid, w]));
+    $('wifi-wps').textContent = lista.filter(w => w.wps).length;
     const insegura = w => w.enc === 0 || w.enc === 1;
     $('wifi-total').textContent = lista.length;
     $('wifi-inseg').textContent = lista.filter(insegura).length;
@@ -337,14 +528,15 @@
       .filter(w => !busca || (w.ssid || '').toLowerCase().includes(busca))
       .sort((a, b) => b.rssi - a.rssi);
     $('wifi-mostrando').textContent = `mostrando ${visiveis.length} de ${lista.length}`;
-    $('wifi-linhas').innerHTML = visiveis.map(w => {
-      const [cls, rotulo, motivo] = risco(w.enc);
+    const html = visiveis.map(w => {
+      const { cls, rotulo, motivo } = w.av;
       const largura = Math.max(0, Math.min(100, (w.rssi + 100) / 70 * 100));
       const cor = cls === 'critico' ? '#e5484d' : cls === 'alerta' ? '#e8a33d' : cls === 'distante' ? '#6c5ce7' : '#19b36b';
       const velho = w.ha > 30 ? 'velho' : '';
       const ssid = w.ssid ? esc(w.ssid) : '<span style="color:var(--fraco)">(rede oculta)</span>';
       return `<tr class="${velho}">
         <td><span class="selo ${cls}" title="${esc(motivo)}">${rotulo}</span></td>
+        <td>${botaoFalhas(w.bssid, w.av.falhas)}</td>
         <td><span class="sinal"><i style="width:${largura}%;background:${cor}"></i></span>${w.rssi} dBm</td>
         <td>${ssid}</td>
         <td>${seguranca[w.enc] || '?'}</td>
@@ -352,7 +544,12 @@
         <td class="mac">${esc(w.bssid)}</td>
         <td>${w.ha} s</td></tr>`;
     }).join('');
+    if (html !== desenharWifi.ultimo) { $('wifi-linhas').innerHTML = html; desenharWifi.ultimo = html; }
   }
+  ligarBotoes('wifi-linhas', bssid => {
+    const w = atuais.wifi[bssid];
+    if (w) abrirGaveta(w.ssid ? esc(w.ssid) : '(rede oculta)', `${w.bssid} · ${seguranca[w.enc] || '?'} · canal ${w.canal} · ${w.rssi} dBm`, w.av, NOTA_WIFI);
+  });
 
   function estado(ok, txt) {
     [$('estado'), $('estado-lado')].forEach(e => { e.textContent = txt; e.className = e.id === 'estado' ? (ok ? 'on' : 'off') : ''; });

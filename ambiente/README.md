@@ -7,13 +7,27 @@ Este é o trabalho da disciplina de **Interoperabilidade** (MPES 2026.2, Grupo 4
 ## O que o painel faz
 
 - **Sensores:** temperatura, umidade, luz com a cor percebida, proximidade, som e acelerômetro, cada um com um gráfico de histórico.
-- **BLE:** lista os dispositivos Bluetooth por perto, com o tipo de aparelho deduzido do anúncio (iPhone, AirPods, PC, etc.), classificação por proximidade e um alerta de privacidade para endereços rastreáveis.
-- **Wi-Fi:** lista as redes por perto e faz uma checagem passiva de segurança, marcando redes abertas e WEP como risco.
-- **Slider físico:** ajusta ao vivo o corte de RSSI que separa o que é crítico.
+- **BLE:** lista os dispositivos Bluetooth por perto, com o tipo de aparelho deduzido do anúncio (iPhone, AirPods, PC, etc.), e classifica cada um pela falha de segurança que ele anuncia: MAC público ou estático (rastreável), pareamento aberto, nome exposto, rastreador por perto, serviço de saúde anunciado, entre outras.
+- **Wi-Fi:** lista as redes por perto e faz uma checagem passiva de segurança: rede aberta, WEP, WPA antigo, WPS ligado e nome oculto.
+- **Ver falhas:** cada linha tem um botão que abre a explicação de cada falha encontrada: o que foi visto, por que é um problema e como corrigir.
+- **Slider físico:** ajusta ao vivo o corte de RSSI que define o que conta como perto.
 - **Display OLED:** acompanha a aba aberta no navegador. Trocar de aba na página muda o que a placa mostra.
 - **Botão físico:** cada toque passa o display para o próximo modo (Sensores, BLE, Wi-Fi), sem depender da página.
 
 Tudo é passivo: o firmware só escuta o que os aparelhos já anunciam. Nunca conecta, nunca ataca.
+
+### Como um dispositivo BLE é classificado
+
+A gravidade vem da falha; a proximidade só diz o quanto dá para confiar no que foi visto.
+
+| Classificação | Quando |
+|---|---|
+| CRÍTICO | falha grave (MAC público ou pareamento aberto) e sinal acima do corte do slider |
+| ALERTA | falha moderada, ou falha grave vista a até 15 dB abaixo do corte |
+| INFO | só exposições leves, ou nenhuma falha visível |
+| INFO distante | sinal mais de 15 dB abaixo do corte: o anúncio chega incompleto e não dá para afirmar nada |
+
+O contador de críticos do display OLED segue a mesma régua.
 
 ## Arquitetura
 

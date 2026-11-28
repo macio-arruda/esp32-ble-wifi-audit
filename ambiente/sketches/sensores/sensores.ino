@@ -14,7 +14,7 @@
 
 Adafruit_SSD1306 tela(128, 64, &Wire, -1);   // OLED I2C em 0x3C
 volatile int corteRSSI = -60;                // ajustado pelo slider, lido pela varredura BLE
-volatile int criticos = 0;                   // dispositivos acima do corte, para mostrar no OLED
+volatile int criticos = 0;                   // dispositivos perto (acima do corte) e com falha grave, para o OLED
 volatile int totalBLE = 0;                   // dispositivos vistos no último ciclo de varredura
 volatile int totalWiFi = 0;                  // redes Wi-Fi do último ciclo
 volatile int inseguras = 0;                  // redes abertas ou WEP
@@ -47,10 +47,40 @@ String fabricante(const String &dados) {   // Company ID do Bluetooth SIG, littl
   }
 }
 
+// Tipo do endereço BLE, que decide se o aparelho é rastreável:
+//   pub  = público, o de fábrica, nunca muda          est  = aleatório estático, só muda ao reiniciar
+//   rpa  = privado resolvível, troca a cada minutos   nrpa = privado não resolvível
+const char *tipoEndereco(BLEAdvertisedDevice &d) {
+  esp_ble_addr_type_t t = d.getAddressType();
+  if (t == BLE_ADDR_TYPE_PUBLIC || t == BLE_ADDR_TYPE_RPA_PUBLIC) return "pub";
+  if (t == BLE_ADDR_TYPE_RPA_RANDOM) return "est";
+  uint8_t topo = strtol(d.getAddress().toString().substring(0, 2).c_str(), nullptr, 16) >> 6;
+  return topo == 3 ? "est" : topo == 1 ? "rpa" : "nrpa";   // os 2 bits mais altos dizem o subtipo do aleatório
+}
+
+// Campo Flags do anúncio (tipo 0x01): bit 0 = pareamento aberto por tempo limitado, bit 1 = sempre descobrível. -1 = sem o campo.
+int flagsAnuncio(BLEAdvertisedDevice &d) {
+  uint8_t *p = d.getPayload();
+  size_t n = d.getPayloadLength();
+  for (size_t i = 0; p && i + 1 < n;) {
+    uint8_t tam = p[i];
+    if (tam == 0) break;
+    if (p[i + 1] == 0x01 && tam >= 2 && i + 2 < n) return p[i + 2];
+    i += tam + 1;
+  }
+  return -1;
+}
+
+// Falha grave, a mesma régua da página: endereço público (rastreável para sempre) ou pareamento aberto agora.
+bool falhaGrave(BLEAdvertisedDevice &d) {
+  int f = flagsAnuncio(d);
+  return strcmp(tipoEndereco(d), "pub") == 0 || (f >= 0 && (f & 0x01));
+}
+
 class AoVer : public BLEAdvertisedDeviceCallbacks {
   void onResult(BLEAdvertisedDevice d) {
     String mac = d.getAddress().toString();
-    uint8_t primeiro = strtol(mac.substring(0, 2).c_str(), nullptr, 16);
+    const char *tipo = tipoEndereco(d);
     String nome = d.haveName() ? limpo(d.getName()) : "";
     String dados = d.haveManufacturerData() ? d.getManufacturerData() : "";
     String fab = fabricante(dados);
@@ -61,10 +91,10 @@ class AoVer : public BLEAdvertisedDeviceCallbacks {
     String svc = d.haveServiceUUID() ? limpo(d.getServiceUUID().toString()) : "";
     char buf[400];
     snprintf(buf, sizeof buf,
-             "{\"ble\":{\"addr\":\"%s\",\"nome\":\"%s\",\"rssi\":%d,\"aleatorio\":%s,\"fab\":\"%s\",\"tx\":%d,"
-             "\"md\":\"%s\",\"app\":%d,\"svc\":\"%s\"}}",
-             mac.c_str(), nome.c_str(), d.getRSSI(), (primeiro & 0x02) ? "true" : "false",
-             fab.c_str(), d.haveTXPower() ? d.getTXPower() : -127,
+             "{\"ble\":{\"addr\":\"%s\",\"nome\":\"%s\",\"rssi\":%d,\"aleatorio\":%s,\"tipo\":\"%s\",\"flags\":%d,"
+             "\"fab\":\"%s\",\"tx\":%d,\"md\":\"%s\",\"app\":%d,\"svc\":\"%s\"}}",
+             mac.c_str(), nome.c_str(), d.getRSSI(), tipo[0] == 'r' || tipo[0] == 'n' ? "true" : "false",
+             tipo, flagsAnuncio(d), fab.c_str(), d.haveTXPower() ? d.getTXPower() : -127,
              md.c_str(), d.haveAppearance() ? d.getAppearance() : 0, svc.c_str());
     linha(buf);
   }
@@ -76,11 +106,12 @@ void varrerWiFi() {   // uma passada de varredura Wi-Fi: uma linha {"wifi":{...}
   for (int i = 0; i < n; i++) {
     int enc = (int)WiFi.encryptionType(i);
     if (enc == WIFI_AUTH_OPEN || enc == WIFI_AUTH_WEP) inseg++;
-    char buf[200];
+    wifi_ap_record_t *ap = (wifi_ap_record_t *)WiFi.getScanInfoByIndex(i);   // o registro cru traz se o WPS está ligado
+    char buf[220];
     snprintf(buf, sizeof buf,
-             "{\"wifi\":{\"ssid\":\"%s\",\"rssi\":%d,\"canal\":%d,\"enc\":%d,\"bssid\":\"%s\"}}",
+             "{\"wifi\":{\"ssid\":\"%s\",\"rssi\":%d,\"canal\":%d,\"enc\":%d,\"wps\":%d,\"bssid\":\"%s\"}}",
              limpo(WiFi.SSID(i)).c_str(), WiFi.RSSI(i), WiFi.channel(i),
-             enc, WiFi.BSSIDstr(i).c_str());
+             enc, ap ? (int)ap->wps : 0, WiFi.BSSIDstr(i).c_str());
     linha(buf);
   }
   totalWiFi = n;
@@ -102,8 +133,10 @@ void varrerBLE(void *) {
     if (++ciclo % 3 == 0) varrerWiFi();          // Wi-Fi a cada 3 ciclos, nunca junto do BLE (um rádio só)
     BLEScanResults *r = scan->start(5, false);   // 5 s de varredura, cada aparelho uma vez por ciclo
     int c = 0;
-    for (int i = 0; i < r->getCount(); i++)
-      if (r->getDevice(i).getRSSI() > corteRSSI) c++;
+    for (int i = 0; i < r->getCount(); i++) {      // crítico = falha grave e perto o bastante para confiar na leitura
+      BLEAdvertisedDevice d = r->getDevice(i);
+      if (d.getRSSI() > corteRSSI && falhaGrave(d)) c++;
+    }
     criticos = c;
     totalBLE = r->getCount();
     scan->clearResults();
