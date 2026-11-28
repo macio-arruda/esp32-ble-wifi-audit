@@ -16,10 +16,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - Servidor Bluetooth LE (Nordic UART Service) protegido por PIN, seguindo o contrato de `docs/bluetooth-remoto.md`: pareamento com passkey estático, Secure Connections, MITM e bonding; TX com o JSON dos sensores e RX com os comandos OLED, CORTE, MODO e PING; pausa as varreduras enquanto houver cliente. Nome e PIN vêm do `.env`, fora do Git.
 - Envio à nuvem (Firebase Realtime Database) no modo Nuvem: estado atual a cada 5 s e histórico com data e hora (RF04/RF05), com data pelo carimbo de tempo do servidor.
 - Modo de operação alternável pelo painel (botão "Modo da placa"): BLE (auditoria + servidor remoto) ou Nuvem (envia ao Firebase). Como BLE e TLS não cabem juntos na memória do ESP32, os dois se alternam, a placa reinicia no modo escolhido (guardado na memória não-volátil) e o OLED mostra o modo e o estado da conexão.
+- Dashboard na nuvem (`dashboard/`): lê o Firebase e mostra os sensores em tempo real, o estado online/offline e gráficos históricos de três grandezas com filtro de período (RF06/RF07).
 
 ### Pendente (para as próximas versões)
 - Uso do gesto para reconhecer alarme.
-- Dashboard na nuvem com login, tempo real e gráficos históricos.
+- Login por e-mail e senha no dashboard (depende de ligar o Authentication no Firebase) — RNF03.
 - Comandos do dashboard com confirmação e registro de eventos.
 - Alarme por limite sinalizado nas duas interfaces e registrado como evento.
 

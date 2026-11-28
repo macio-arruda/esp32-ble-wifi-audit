@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinela de Laboratório — Dashboard</title>
+<style>
+  :root {
+    --fundo: #f3f4fa; --painel: #ffffff; --borda: #e8eaf1; --texto: #1b1e2b; --fraco: #8b90a3;
+    --acento: #6c5ce7; --acento-fraco: #efecfd; --ok: #19b36b; --erro: #e5484d; --alerta: #e8a33d;
+    --sombra: 0 1px 3px rgba(20,23,40,.05), 0 8px 24px rgba(20,23,40,.04);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--fundo); color: var(--texto); }
+  header { background: var(--painel); border-bottom: 1px solid var(--borda); padding: 20px 30px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .marca { display: flex; align-items: center; gap: 12px; }
+  .marca .logo { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg, var(--acento), #a594f9); display: grid; place-items: center; color: #fff; font-size: 20px; }
+  header h1 { margin: 0; font-size: 20px; } header p { margin: 2px 0 0; color: var(--fraco); font-size: 13px; }
+  .selo { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; background: var(--fundo); border: 1px solid var(--borda); padding: 8px 16px; border-radius: 999px; }
+  .selo .pt { width: 9px; height: 9px; border-radius: 50%; background: var(--fraco); }
+  .selo.on .pt { background: var(--ok); } .selo.on { color: var(--ok); }
+  .selo.off .pt { background: var(--erro); } .selo.off { color: var(--erro); }
+  main { padding: 26px 30px; max-width: 1200px; margin: 0 auto; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; margin-bottom: 26px; }
+  .card { background: var(--painel); border: 1px solid var(--borda); border-radius: 18px; padding: 18px; box-shadow: var(--sombra); }
+  .card h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--fraco); }
+  .valor { font-size: 38px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.05; }
+  .valor small { font-size: 16px; color: var(--fraco); font-weight: 400; }
+  .sub { font-size: 12px; color: var(--fraco); margin-top: 6px; }
+  .secao { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin: 8px 0 14px; flex-wrap: wrap; }
+  .secao h2 { margin: 0; font-size: 17px; }
+  .periodo button { font: inherit; font-size: 13px; font-weight: 600; color: var(--fraco); background: var(--painel); border: 1px solid var(--borda); padding: 7px 13px; border-radius: 9px; cursor: pointer; margin-left: 6px; }
+  .periodo button.atual { background: var(--acento); border-color: var(--acento); color: #fff; }
+  .graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .grafico h3 { margin: 0 0 4px; font-size: 14px; } .grafico .ultimo { font-size: 13px; color: var(--fraco); font-variant-numeric: tabular-nums; }
+  .grafico svg { width: 100%; height: 150px; display: block; margin-top: 8px; }
+  .vazio { color: var(--fraco); font-size: 13px; padding: 30px 0; text-align: center; }
+  footer { max-width: 1200px; margin: 0 auto; padding: 10px 30px 40px; color: var(--fraco); font-size: 12px; }
+  .aviso { background: #fff7e6; border: 1px solid #ffe2b8; color: #92610a; border-radius: 12px; padding: 12px 16px; font-size: 13px; margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">
+    <span class="logo">◆</span>
+    <div><h1>Sentinela de Laboratório</h1><p>Dashboard na nuvem · Firebase · <span id="dev">sentinela-01</span></p></div>
+  </div>
+  <span class="selo" id="estado"><span class="pt"></span><span id="estado-txt">conectando…</span></span>
+</header>
+
+<main>
+  <div class="aviso" id="aviso-login">Acesso sem login (as regras do banco ainda estão abertas). O login por e-mail e senha entra quando a configuração do Firebase for ligada.</div>
+
+  <div class="grade">
+    <div class="card"><h2>Temperatura</h2><div class="valor"><span id="temp">–</span><small> °C</small></div></div>
+    <div class="card"><h2>Umidade</h2><div class="valor"><span id="umid">–</span><small> %</small></div></div>
+    <div class="card"><h2>Luz</h2><div class="valor" id="luz">–</div></div>
+    <div class="card"><h2>Som</h2><div class="valor" id="som">–</div><div class="sub">nível relativo</div></div>
+    <div class="card"><h2>Proximidade</h2><div class="valor" id="prox">–</div></div>
+    <div class="card"><h2>Inclinação (Z)</h2><div class="valor" id="az">–</div><div class="sub" id="az-sub">em repouso ~1.0 g</div></div>
+  </div>
+
+  <div class="secao">
+    <h2>Histórico</h2>
+    <div class="periodo" id="periodo">
+      <button data-min="5">5 min</button>
+      <button data-min="15" class="atual">15 min</button>
+      <button data-min="60">1 h</button>
+      <button data-min="0">tudo</button>
+    </div>
+  </div>
+  <div class="graficos" id="graficos">
+    <div class="grafico card"><h3>Temperatura (°C)</h3><div class="ultimo" id="u-temp"></div><div id="g-temp"></div></div>
+    <div class="grafico card"><h3>Umidade (%)</h3><div class="ultimo" id="u-umid"></div><div id="g-umid"></div></div>
+    <div class="grafico card"><h3>Som (nível)</h3><div class="ultimo" id="u-som"></div><div id="g-som"></div></div>
+  </div>
+</main>
+<footer>Lê o Firebase Realtime Database a cada 2 s. Dispositivo offline após 15 s sem atualização. Projeto MPES 2026.2 — Grupo 4.</footer>
+
+<script>
+  const BANCO = "https://mpes-26-2-grupo4-default-rtdb.firebaseio.com";
+  const DEV = "sentinela-01";
+  const $ = id => document.getElementById(id);
+  let janelaMin = 15;   // período dos gráficos, em minutos (0 = tudo)
+
+  async function ler(caminho, query = "") {
+    const r = await fetch(`${BANCO}/devices/${DEV}/${caminho}.json${query}`);
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }
+
+  function marcarEstado(online, haSeg) {
+    const s = $('estado');
+    s.className = 'selo ' + (online ? 'on' : 'off');
+    $('estado-txt').textContent = online ? `online · visto há ${haSeg}s` : (haSeg == null ? 'sem dados' : `offline · ${haSeg}s sem atualizar`);
+  }
+
+  async function tempoReal() {
+    try {
+      const [latest, status] = await Promise.all([ler('latest'), ler('status')]);
+      if (latest) {
+        $('temp').textContent = latest.temp != null ? Number(latest.temp).toFixed(1) : '–';
+        $('umid').textContent = latest.umid != null ? Number(latest.umid).toFixed(0) : '–';
+        $('luz').textContent = latest.luz ?? '–';
+        $('som').textContent = latest.som ?? '–';
+        $('prox').textContent = latest.prox ?? '–';
+        $('az').textContent = latest.az != null ? Number(latest.az).toFixed(2) : '–';
+      }
+      const agora = Date.now();
+      const visto = status && status.visto_por_ultimo ? Number(status.visto_por_ultimo) : null;
+      const ha = visto ? Math.round((agora - visto) / 1000) : null;
+      const online = status && status.online && ha != null && ha < 15;
+      marcarEstado(online, ha);
+    } catch (e) {
+      marcarEstado(false, null);
+    }
+  }
+
+  // gráfico de linha em SVG puro (sem biblioteca)
+  function linha(el, pts, cor, fmt) {
+    if (!pts.length) { el.innerHTML = '<div class="vazio">sem histórico no período</div>'; return; }
+    const w = 300, h = 150, pad = 4;
+    const xs = pts.map(p => p.t), ys = pts.map(p => p.v);
+    const tmin = Math.min(...xs), tmax = Math.max(...xs) || tmin + 1, span = (tmax - tmin) || 1;
+    const vmin = Math.min(...ys), vmax = Math.max(...ys), vspan = (vmax - vmin) || 1;
+    const X = t => pad + (t - tmin) / span * (w - 2 * pad);
+    const Y = v => h - pad - (v - vmin) / vspan * (h - 2 * pad);
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+    const area = `M${X(xs[0]).toFixed(1)},${h} ${pts.map(p => `L${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ')} L${X(xs[xs.length-1]).toFixed(1)},${h} Z`;
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      <path d="${area}" fill="${cor}" fill-opacity="0.12"/>
+      <path d="${d}" fill="none" stroke="${cor}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  async function historico() {
+    try {
+      const h = await ler('history');
+      if (!h) { ['temp','umid','som'].forEach(k => linha($('g-'+k), [], '', null)); return; }
+      let regs = Object.values(h).filter(r => r && r.ts).sort((a, b) => a.ts - b.ts);
+      if (janelaMin > 0) {
+        const corte = Date.now() - janelaMin * 60000;
+        regs = regs.filter(r => r.ts >= corte);
+      }
+      const serie = k => regs.filter(r => r[k] != null).map(r => ({ t: Number(r.ts), v: Number(r[k]) }));
+      const cfg = { temp: ['#e5484d', 1], umid: ['#2a9df4', 0], som: ['#6c5ce7', 0] };
+      for (const k of ['temp','umid','som']) {
+        const s = serie(k);
+        linha($('g-'+k), s, cfg[k][0]);
+        $('u-'+k).textContent = s.length ? `${s.length} pontos · último ${s[s.length-1].v.toFixed(cfg[k][1])}` : '';
+      }
+    } catch (e) { /* mantém o que tem */ }
+  }
+
+  $('periodo').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#periodo button').forEach(x => x.classList.toggle('atual', x === b));
+    janelaMin = Number(b.dataset.min);
+    historico();
+  });
+
+  tempoReal(); historico();
+  setInterval(tempoReal, 2000);
+  setInterval(historico, 20000);
+</script>
+</body>
+</html>
