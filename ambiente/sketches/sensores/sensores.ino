@@ -160,6 +160,22 @@ void vigiarBotao(void *) {        // tarefa própria: o loop é lento demais par
   }
 }
 
+// Saídas da BlackBoard Wisdom (pinagem oficial; botão 27, slider 39 e mic 36 batem com a varredura).
+const int RGB_R = 19, RGB_G = 23, RGB_B = 18;      // LED RGB
+const int BARRA[] = {13, 4, 16, 17};               // bar graph, do 25% ao 100%
+
+void corRGB(bool r, bool g, bool b) { digitalWrite(RGB_R, r); digitalWrite(RGB_G, g); digitalWrite(RGB_B, b); }
+
+// O bar graph mostra, ao vivo, onde está o slider (0 a 100%). O RGB acompanha: verde embaixo,
+// amarelo no meio, vermelho no topo. Depois isso vira o estado do alarme.
+void atualizarSaidas(int slider) {
+  int acesos = (slider * 4 + 2047) / 4095;         // 0..4 LEDs, arredondando
+  for (int i = 0; i < 4; i++) digitalWrite(BARRA[i], i < acesos ? HIGH : LOW);
+  if (acesos >= 4) corRGB(true, false, false);
+  else if (acesos >= 2) corRGB(true, true, false);
+  else corRGB(false, true, false);
+}
+
 void escrever(uint8_t end, uint8_t r, uint8_t v) {
   Wire.beginTransmission(end); Wire.write(r); Wire.write(v); Wire.endTransmission();
 }
@@ -201,6 +217,8 @@ void setup() {
   for (int p : candidatos) pinMode(p, INPUT);
   pinMode(PINO_BOTAO, INPUT_PULLUP);
   xTaskCreatePinnedToCore(vigiarBotao, "botao", 2048, nullptr, 1, nullptr, 1);
+  pinMode(RGB_R, OUTPUT); pinMode(RGB_G, OUTPUT); pinMode(RGB_B, OUTPUT);
+  for (int p : BARRA) pinMode(p, OUTPUT);
   tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   tela.setTextColor(SSD1306_WHITE);
   xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
@@ -261,7 +279,9 @@ void loop() {
   }
 
   // slider (0..4095) vira o corte de RSSI: slider no mínimo = -90 dBm (tudo), no máximo = -40 dBm (só coladinho)
-  corteRSSI = -90 + (long)analogRead(PINO_SLIDER) * 50 / 4095;
+  int slider = analogRead(PINO_SLIDER);
+  corteRSSI = -90 + (long)slider * 50 / 4095;
+  atualizarSaidas(slider);        // bar graph e RGB seguem o slider ao vivo
   ultTemp = temp; ultUmid = umid;
   lerComando();
   mostrar();
