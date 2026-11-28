@@ -37,6 +37,11 @@
   .vazio { color: var(--fraco); font-size: 13px; padding: 30px 0; text-align: center; }
   footer { max-width: 1200px; margin: 0 auto; padding: 10px 30px 40px; color: var(--fraco); font-size: 12px; }
   .aviso { background: #fff7e6; border: 1px solid #ffe2b8; color: #92610a; border-radius: 12px; padding: 12px 16px; font-size: 13px; margin-bottom: 20px; }
+  .cmd { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cmd button, .cmd input { font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--borda); background: var(--painel); color: var(--texto); cursor: pointer; }
+  .cmd input { cursor: text; min-width: 0; flex: 1; }
+  .cmd button:hover { border-color: var(--acento); color: var(--acento); }
+  #cmd-status { font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -58,6 +63,25 @@
     <div class="card"><h2>Som</h2><div class="valor" id="som">–</div><div class="sub">nível relativo</div></div>
     <div class="card"><h2>Proximidade</h2><div class="valor" id="prox">–</div></div>
     <div class="card"><h2>Inclinação (Z)</h2><div class="valor" id="az">–</div><div class="sub" id="az-sub">em repouso ~1.0 g</div></div>
+  </div>
+
+  <div class="secao"><h2>Comandos</h2><span class="sub" id="cmd-status">nenhum comando enviado</span></div>
+  <div class="grade">
+    <div class="card"><h2>Cor do LED</h2>
+      <div class="cmd">
+        <button data-led="vermelho">Vermelho</button>
+        <button data-led="verde">Verde</button>
+        <button data-led="azul">Azul</button>
+        <button data-led="apagar">Apagar</button>
+        <button data-led="auto">Auto</button>
+      </div>
+    </div>
+    <div class="card" style="grid-column: span 2"><h2>Mensagem no OLED</h2>
+      <div class="cmd"><input id="oled-txt" maxlength="20" placeholder="até 20 caracteres"><button id="oled-env">Enviar</button></div>
+    </div>
+    <div class="card"><h2>Corte de RSSI (dBm)</h2>
+      <div class="cmd"><input id="corte-txt" type="number" min="-90" max="-40" value="-60"><button id="corte-env">Fixar</button><button data-corte="auto">Auto</button></div>
+    </div>
   </div>
 
   <div class="secao">
@@ -158,8 +182,37 @@
     historico();
   });
 
-  tempoReal(); historico();
+  // comandos (RF08/RF09): o dashboard escreve em /comando, a placa executa e confirma
+  async function enviarComando(tipo, valor) {
+    let id = 1;
+    try { const a = await ler('comando'); if (a && a.id) id = a.id + 1; } catch (e) {}
+    await fetch(`${BANCO}/devices/${DEV}/comando.json`, {
+      method: 'PUT',
+      body: JSON.stringify({ tipo, valor, id, estado: 'pendente', criado_em: { '.sv': 'timestamp' } })
+    });
+    $('cmd-status').textContent = `enviado: ${tipo} ${valor} · aguardando a placa…`;
+  }
+  document.querySelectorAll('[data-led]').forEach(b => b.onclick = () => enviarComando('led', b.dataset.led));
+  $('oled-env').onclick = () => { const t = $('oled-txt').value.trim(); if (t) enviarComando('oled', t); };
+  document.querySelector('[data-corte="auto"]').onclick = () => enviarComando('corte', 'auto');
+  $('corte-env').onclick = () => enviarComando('corte', $('corte-txt').value);
+
+  async function statusComando() {
+    try {
+      const c = await ler('comando');
+      if (!c) return;
+      if (c.estado === 'executado' && c.executado_em) {
+        const ha = Math.round((Date.now() - c.executado_em) / 1000);
+        $('cmd-status').textContent = `✓ ${c.tipo} ${c.valor} — executado pela placa há ${ha}s`;
+      } else if (c.estado === 'pendente') {
+        $('cmd-status').textContent = `${c.tipo} ${c.valor} · aguardando a placa…`;
+      }
+    } catch (e) {}
+  }
+
+  tempoReal(); historico(); statusComando();
   setInterval(tempoReal, 2000);
+  setInterval(statusComando, 2000);
   setInterval(historico, 20000);
 </script>
 </body>

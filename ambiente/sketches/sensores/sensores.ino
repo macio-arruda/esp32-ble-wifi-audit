@@ -45,6 +45,9 @@ volatile int modoTela = 1;                   // 0 sensores, 1 BLE, 2 Wi-Fi: a p�
 #define BLE_PIN "000000"
 #endif
 const int SEM_OVERRIDE = -1000;
+volatile int ledCmd = -1;    // cor do LED fixada por comando da nuvem: -1 auto, 0 apagado, 1 verde, 2 azul, 3 vermelho
+long ultimoComando = 0;      // id do último comando da nuvem já executado (não repetir após reinício)
+unsigned long ultimoCmdPoll = 0;
 BLECharacteristic *txChar = nullptr;
 volatile bool clienteBLE = false;            // há um cliente remoto conectado?
 volatile int corteOverride = SEM_OVERRIDE;   // corte fixado pelo comando CORTE, por cima do slider
@@ -210,7 +213,8 @@ void atualizarSaidas(int slider) {
   int nivel = 4095 - slider;                       // inverte: ponta de cima enche a barra
   int acesos = (nivel * 4 + 2047) / 4095;          // 0..4 LEDs, arredondando
   for (int i = 0; i < 4; i++) digitalWrite(BARRA[i], i < acesos ? HIGH : LOW);
-  if (acesos >= 4) corRGB(true, false, false);     // 100% vermelho
+  if (ledCmd >= 0) corRGB(ledCmd == 3, ledCmd == 1, ledCmd == 2);   // cor fixada por comando da nuvem
+  else if (acesos >= 4) corRGB(true, false, false);     // 100% vermelho
   else if (acesos >= 2) corRGB(false, false, true);// 50% e 75% azul
   else if (acesos >= 1) corRGB(false, true, false);// 25% verde
   else corRGB(false, false, false);                // 0% apagado
@@ -333,7 +337,7 @@ void initBLERemoto() {
   Serial.println("BLE remoto: anunciando");   // sem imprimir o nome nem o PIN
 }
 
-// Um PUT/POST ao Realtime Database do Firebase, autenticando com a chave. Devolve o código HTTP.
+// Um PUT/POST/PATCH ao Realtime Database do Firebase, autenticando com a chave. Devolve o código HTTP.
 int firebase(const char *metodo, const String &caminho, const String &corpo) {
   WiFiClientSecure cli;
   cli.setInsecure();                 // não valida o certificado (protótipo didático)
@@ -341,9 +345,52 @@ int firebase(const char *metodo, const String &caminho, const String &corpo) {
   String url = String(FIREBASE_URL) + caminho + ".json?auth=" + FIREBASE_SECRET;
   if (!https.begin(cli, url)) return -1;
   https.addHeader("Content-Type", "application/json");
-  int cod = (strcmp(metodo, "POST") == 0) ? https.POST(corpo) : https.PUT(corpo);
+  int cod = https.sendRequest(metodo, (uint8_t *)corpo.c_str(), corpo.length());
   https.end();
   return cod;
+}
+
+// Um GET ao Firebase; devolve o corpo em `corpo`. Devolve o código HTTP.
+int firebaseGET(const String &caminho, String &corpo) {
+  WiFiClientSecure cli;
+  cli.setInsecure();
+  HTTPClient https;
+  String url = String(FIREBASE_URL) + caminho + ".json?auth=" + FIREBASE_SECRET;
+  if (!https.begin(cli, url)) return -1;
+  int cod = https.GET();
+  if (cod == 200) corpo = https.getString();
+  https.end();
+  return cod;
+}
+
+// Extrai um campo de um JSON plano (sem biblioteca): campoStr pega "chave":"texto", campoInt pega "chave":numero.
+String campoStr(const String &j, const char *chave) {
+  String k = String("\"") + chave + "\":\"";
+  int i = j.indexOf(k); if (i < 0) return "";
+  i += k.length(); int f = j.indexOf('"', i);
+  return f < 0 ? "" : j.substring(i, f);
+}
+long campoInt(const String &j, const char *chave) {
+  String k = String("\"") + chave + "\":";
+  int i = j.indexOf(k); if (i < 0) return 0;
+  return strtol(j.c_str() + i + k.length(), nullptr, 10);
+}
+
+// Executa um comando vindo do dashboard (RF08): cor do LED, mensagem no OLED ou corte de RSSI.
+void executarComando(const String &tipo, const String &valor) {
+  if (tipo == "oled") {
+    valor.toCharArray(oledTexto, sizeof oledTexto);
+    oledAte = millis() + 30000;
+  } else if (tipo == "led") {
+    if (valor == "vermelho") ledCmd = 3;
+    else if (valor == "verde") ledCmd = 1;
+    else if (valor == "azul") ledCmd = 2;
+    else if (valor == "apagar") ledCmd = 0;
+    else ledCmd = -1;                      // "auto": volta a seguir o slider
+  } else if (tipo == "corte") {
+    if (valor == "auto") corteOverride = SEM_OVERRIDE;
+    else { int v = valor.toInt(); if (v >= -90 && v <= -40) corteOverride = v; }
+  }
 }
 
 void setup() {
@@ -501,6 +548,19 @@ void loop() {
       if (millis() - ultimoHist > 60000) {
         ultimoHist = millis();
         firebase("POST", caminho + "/history", "{" + base + ",\"ts\":{\".sv\":\"timestamp\"}}");
+      }
+    }
+    if (millis() - ultimoCmdPoll > 3000) {   // comandos do dashboard: executa e confirma (RF08/RF09)
+      ultimoCmdPoll = millis();
+      String resp, cam = String("/devices/") + DEVICE_ID + "/comando";
+      if (firebaseGET(cam, resp) == 200 && resp.indexOf("estado") >= 0) {
+        long id = campoInt(resp, "id");
+        if (campoStr(resp, "estado") == "pendente" && id != ultimoComando) {
+          ultimoComando = id;
+          executarComando(campoStr(resp, "tipo"), campoStr(resp, "valor"));
+          firebase("PATCH", cam, "{\"estado\":\"executado\",\"executado_em\":{\".sv\":\"timestamp\"}}");
+          linha("comando executado: " + campoStr(resp, "tipo"));
+        }
       }
     }
   }
