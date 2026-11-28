@@ -18,6 +18,7 @@ volatile int criticos = 0;                   // dispositivos perto (acima do cor
 volatile int totalBLE = 0;                   // dispositivos vistos no último ciclo de varredura
 volatile int totalWiFi = 0;                  // redes Wi-Fi do último ciclo
 volatile int inseguras = 0;                  // redes abertas ou WEP
+volatile int uiBleTotal = 0, uiBleCritico = 0, uiWifiTotal = 0, uiWifiInseg = 0;   // contagens vindas do painel, para o OLED bater com a tela
 volatile float ultTemp = 0, ultUmid = 0;     // últimas leituras, para a tela de sensores
 volatile int modoTela = 1;                   // 0 sensores, 1 BLE, 2 Wi-Fi: a página escolhe pela aba, o botão alterna
 
@@ -166,14 +167,16 @@ const int BARRA[] = {13, 4, 16, 17};               // bar graph, do 25% ao 100%
 
 void corRGB(bool r, bool g, bool b) { digitalWrite(RGB_R, r); digitalWrite(RGB_G, g); digitalWrite(RGB_B, b); }
 
-// O bar graph mostra, ao vivo, onde está o slider (0 a 100%). O RGB acompanha: verde embaixo,
-// amarelo no meio, vermelho no topo. Depois isso vira o estado do alarme.
+// O bar graph enche conforme o slider sobe (invertido: levantar o potenciômetro = mais LEDs = mais
+// dispositivos na busca). O RGB acompanha a barra: 25% verde, 50% e 75% azul, 100% vermelho.
 void atualizarSaidas(int slider) {
-  int acesos = (slider * 4 + 2047) / 4095;         // 0..4 LEDs, arredondando
+  int nivel = 4095 - slider;                       // inverte: ponta de cima enche a barra
+  int acesos = (nivel * 4 + 2047) / 4095;          // 0..4 LEDs, arredondando
   for (int i = 0; i < 4; i++) digitalWrite(BARRA[i], i < acesos ? HIGH : LOW);
-  if (acesos >= 4) corRGB(true, false, false);
-  else if (acesos >= 2) corRGB(true, true, false);
-  else corRGB(false, true, false);
+  if (acesos >= 4) corRGB(true, false, false);     // 100% vermelho
+  else if (acesos >= 2) corRGB(false, false, true);// 50% e 75% azul
+  else if (acesos >= 1) corRGB(false, true, false);// 25% verde
+  else corRGB(false, false, false);                // 0% apagado
 }
 
 void escrever(uint8_t end, uint8_t r, uint8_t v) {
@@ -236,13 +239,13 @@ void mostrar() {   // o display acompanha a aba aberta na página (modoTela)
     tela.setCursor(0, 46); tela.printf("%.0f %% umid", ultUmid);
   } else if (modoTela == 2) {          // Wi-Fi
     tela.setCursor(0, 0);  tela.print("Redes Wi-Fi");
-    tela.setCursor(0, 16); tela.printf("Redes: %d", totalWiFi);
+    tela.setCursor(0, 16); tela.printf("Redes: %d", uiWifiTotal);
     tela.setTextSize(2);
-    tela.setCursor(0, 36); tela.printf("%d inseg.", inseguras);
+    tela.setCursor(0, 36); tela.printf("%d inseg.", uiWifiInseg);
   } else {                             // BLE
     tela.setCursor(0, 0);  tela.print("Auditoria BLE");
-    tela.setCursor(0, 14); tela.printf("Dispositivos: %d", totalBLE);
-    tela.setCursor(0, 26); tela.printf("Criticos: %d", criticos);
+    tela.setCursor(0, 14); tela.printf("Dispositivos: %d", uiBleTotal);
+    tela.setCursor(0, 26); tela.printf("Criticos: %d", uiBleCritico);
     tela.setTextSize(2);
     tela.setCursor(0, 44); tela.printf("%d dBm", corteRSSI);
   }
@@ -257,6 +260,11 @@ void lerComando() {   // a página manda "MODO:sensores|ble|wifi" pela serial
       if (m == "sensores") modoTela = 0;
       else if (m == "ble") modoTela = 1;
       else if (m == "wifi") modoTela = 2;
+    } else if (c.startsWith("CONTA:")) {   // o painel manda os números que estão na tela, para o OLED bater
+      int a = 0, b = 0, d = 0, e = 0;
+      if (sscanf(c.c_str(), "CONTA:%d:%d:%d:%d", &a, &b, &d, &e) == 4) {
+        uiBleTotal = a; uiBleCritico = b; uiWifiTotal = d; uiWifiInseg = e;
+      }
     }
   }
 }

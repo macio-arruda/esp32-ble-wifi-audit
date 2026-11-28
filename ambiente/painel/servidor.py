@@ -79,13 +79,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(corpo)
 
     def do_POST(self):
-        if urllib.parse.urlparse(self.path).path == "/modo":   # a página diz qual aba está aberta
+        caminho = urllib.parse.urlparse(self.path).path
+        if caminho == "/modo":   # a página diz qual aba está aberta
             tam = int(self.headers.get("Content-Length", 0))
             modo = self.rfile.read(tam).decode(errors="replace").strip()[:16]
             s = porta["serial"]
             try:
                 if s and modo in ("sensores", "ble", "wifi"):
                     s.write(("MODO:" + modo + "\n").encode())
+            except Exception:
+                pass
+            self.responder(b"ok", "text/plain")
+        elif caminho == "/contador":   # a página manda os números que mostra, para o OLED bater
+            tam = int(self.headers.get("Content-Length", 0))
+            corpo = self.rfile.read(tam).decode(errors="replace").strip()[:48]
+            s = porta["serial"]
+            try:
+                if s and corpo.startswith("CONTA:"):
+                    s.write((corpo + "\n").encode())
             except Exception:
                 pass
             self.responder(b"ok", "text/plain")

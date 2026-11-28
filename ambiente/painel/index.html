@@ -431,6 +431,7 @@
     atuais.ble = Object.fromEntries(lista.map(d => [d.addr, d]));
     const conta = cls => lista.filter(d => d.av.cls === cls).length;
     $('ble-total').textContent = lista.length;
+    cont.bleTotal = lista.length; cont.bleCritico = conta('critico');   // o OLED mostra estes mesmos números
     $('ble-critico').textContent = conta('critico');
     $('ble-alerta').textContent = conta('alerta');
     $('ble-info').textContent = conta('distante');
@@ -513,6 +514,7 @@
     atuais.wifi = Object.fromEntries(lista.map(w => [w.bssid, w]));
     $('wifi-wps').textContent = lista.filter(w => w.wps).length;
     const insegura = w => w.enc === 0 || w.enc === 1;
+    cont.wifiTotal = lista.length; cont.wifiInseg = lista.filter(insegura).length;   // espelhado no OLED
     $('wifi-total').textContent = lista.length;
     $('wifi-inseg').textContent = lista.filter(insegura).length;
     $('wifi-aberta').textContent = lista.filter(w => w.enc === 0).length;
@@ -583,6 +585,12 @@
     $('sp-wifi').innerHTML = sparkSVG(hist.wifi, '#19b36b');
   }
   setInterval(amostra, 1000);
+
+  // o painel manda à placa os números que estão na tela, para o OLED bater exatamente com o dashboard
+  const cont = { bleTotal: 0, bleCritico: 0, wifiTotal: 0, wifiInseg: 0 };
+  setInterval(() => {
+    fetch('/contador', { method: 'POST', body: `CONTA:${cont.bleTotal}:${cont.bleCritico}:${cont.wifiTotal}:${cont.wifiInseg}` }).catch(() => {});
+  }, 1000);
 
   let ultimo = 0;
   async function atualizar() {
