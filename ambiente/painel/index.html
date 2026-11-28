@@ -27,6 +27,12 @@
   .rodape { margin-top: auto; background: var(--acento-fraco); border-radius: 14px; padding: 14px; font-size: 13px; }
   .rodape .pisca { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 
+  .trocar-modo { margin: 2px 4px; padding: 11px 12px; border-radius: 11px; border: 1px solid var(--borda); background: var(--painel); color: var(--texto); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; line-height: 1.3; transition: border-color .2s, color .2s; }
+  .trocar-modo:hover { border-color: var(--acento); }
+  .trocar-modo.nuvem { background: #e6f7ef; border-color: #19b36b; color: #128a52; }
+  .trocar-modo.ble { background: var(--acento-fraco); border-color: var(--acento); color: var(--acento); }
+  .trocar-modo small { display: block; font-weight: 500; opacity: .8; margin-top: 2px; }
+
   /* área principal */
   main { padding: 26px 30px; min-width: 0; }
   .topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
@@ -142,6 +148,9 @@
       <button data-aba="aba-wifi"><span class="ico">📶</span> Wi-Fi</button>
       <button data-aba="aba-bt"><span class="ico">🔗</span> Bluetooth</button>
     </nav>
+    <div class="rotulo">Modo da placa</div>
+    <button id="btn-modo" class="trocar-modo">carregando…</button>
+    <div class="sub" id="modo-aviso" style="padding:4px 8px 0;font-size:12px"></div>
     <div class="rodape"><span class="pisca" id="pisca"></span><span id="estado-lado">conectando...</span><div class="sub" style="margin-top:6px">BlackBoard Wisdom · ao vivo</div></div>
   </aside>
 
@@ -663,6 +672,7 @@
       if (r.sensores) {
         desenhar(r.sensores);
         ult.sensores = r.sensores;
+        if (r.sensores.op) mostrarModo(r.sensores.op);
         if (r.sensores.corte != null) {
           corte = r.sensores.corte;
           $('ble-corte').textContent = corte + ' dBm';
@@ -680,6 +690,27 @@
       estado(false, '● painel fora do ar');
     }
   }
+  // modo de operação da placa: BLE (auditoria + servidor remoto) ou Nuvem (envia ao Firebase). Um exclui o outro.
+  function mostrarModo(op) {
+    const btn = $('btn-modo');
+    if (op === 'nuvem') {
+      btn.className = 'trocar-modo nuvem';
+      btn.innerHTML = '☁️ Modo Nuvem<small>enviando ao Firebase · tocar para BLE</small>';
+      btn.dataset.alvo = 'ble';
+    } else {
+      btn.className = 'trocar-modo ble';
+      btn.innerHTML = '📡 Modo BLE<small>auditoria + remoto · tocar para Nuvem</small>';
+      btn.dataset.alvo = 'nuvem';
+    }
+  }
+  $('btn-modo').onclick = () => {
+    const alvo = $('btn-modo').dataset.alvo;
+    if (!alvo) return;
+    $('modo-aviso').textContent = 'reiniciando no modo ' + (alvo === 'nuvem' ? 'Nuvem' : 'BLE') + '…';
+    fetch('/operacao', { method: 'POST', body: alvo }).catch(() => {});
+    setTimeout(() => { $('modo-aviso').textContent = ''; }, 9000);
+  };
+
   setInterval(atualizar, 200);
 
   // Bluetooth remoto (Web Bluetooth): fala com a placa pelo serviço Nordic UART, conforme docs/bluetooth-remoto.md

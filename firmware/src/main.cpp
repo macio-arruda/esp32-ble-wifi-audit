@@ -15,6 +15,10 @@
 #include <BLEServer.h>
 #include <BLE2902.h>
 #include <BLESecurity.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include "secrets.h"
 
 Adafruit_SSD1306 tela(128, 64, &Wire, -1);   // OLED I2C em 0x3C
 volatile int corteRSSI = -60;                // ajustado pelo slider, lido pela varredura BLE
@@ -49,6 +53,12 @@ char oledTexto[24] = "";                      // texto do comando OLED
 volatile unsigned long oledAte = 0;           // até quando mostrar o texto
 String rxBuf;                                 // acumula a linha recebida no RX
 unsigned long ultTx = 0;                      // temporização do TX (1x/s)
+unsigned long ultimoEnvio = 0, ultimoHist = 0;   // temporização do envio à nuvem (Firebase)
+bool wifiAvisado = false;                      // já registrou no log que conectou?
+// Modo de operação: "ble" (auditoria + servidor Bluetooth) OU "nuvem" (envia ao Firebase).
+// BLE e TLS não cabem juntos na memória do ESP32, então os dois modos se alternam (com reinício).
+Preferences prefs;
+String modoOp = "ble";
 
 SemaphoreHandle_t serialLivre;   // as duas tarefas escrevem na serial; uma linha por vez
 
@@ -154,12 +164,12 @@ void varrerBLE(void *) {
   scan->setActiveScan(true);
   scan->setInterval(100);
   scan->setWindow(80);
-  WiFi.mode(WIFI_STA);           // só para varrer; nunca conecta a nada
+  WiFi.mode(WIFI_STA);           // só para varrer; no modo BLE a placa não conecta à nuvem
   WiFi.disconnect();
   int ciclo = 0;
   for (;;) {
-    if (clienteBLE) { delay(500); continue; }    // cliente remoto conectado: pausa BLE e Wi-Fi (um rádio só)
-    if (++ciclo % 3 == 0) varrerWiFi();          // Wi-Fi a cada 3 ciclos, nunca junto do BLE (um rádio só)
+    if (clienteBLE) { delay(500); continue; }    // cliente remoto conectado: pausa a varredura (um rádio só)
+    if (++ciclo % 3 == 0) varrerWiFi();          // auditoria de redes Wi-Fi a cada 3 ciclos
     BLEScanResults *r = scan->start(5, false);   // 5 s de varredura, cada aparelho uma vez por ciclo
     int c = 0;
     for (int i = 0; i < r->getCount(); i++) {      // crítico = falha grave e perto o bastante para confiar na leitura
@@ -324,10 +334,25 @@ void initBLERemoto() {
   Serial.println("BLE remoto: anunciando");   // sem imprimir o nome nem o PIN
 }
 
+// Um PUT/POST ao Realtime Database do Firebase, autenticando com a chave. Devolve o código HTTP.
+int firebase(const char *metodo, const String &caminho, const String &corpo) {
+  WiFiClientSecure cli;
+  cli.setInsecure();                 // não valida o certificado (protótipo didático)
+  HTTPClient https;
+  String url = String(FIREBASE_URL) + caminho + ".json?auth=" + FIREBASE_SECRET;
+  if (!https.begin(cli, url)) return -1;
+  https.addHeader("Content-Type", "application/json");
+  int cod = (strcmp(metodo, "POST") == 0) ? https.POST(corpo) : https.PUT(corpo);
+  https.end();
+  return cod;
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTimeout(30);        // leitura de comando não bloqueia o loop
   serialLivre = xSemaphoreCreateMutex();
+  prefs.begin("sentinela", false);
+  modoOp = prefs.getString("modo", "ble");   // modo salvo entre reinícios; padrão BLE
   Wire.begin(21, 22);
   escrever(0x39, 0x8F, 0x01);   // APDS: ganho de luz 4x
   escrever(0x39, 0x80, 0x07);   // APDS: liga, luz e proximidade
@@ -339,8 +364,13 @@ void setup() {
   for (int p : BARRA) pinMode(p, OUTPUT);
   tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   tela.setTextColor(SSD1306_WHITE);
-  initBLERemoto();   // inicializa o BLE (com nome e PIN) e começa a anunciar, antes da varredura
-  xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
+  if (modoOp == "nuvem") {                 // modo nuvem: Wi-Fi + Firebase, sem BLE (TLS precisa da memória)
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(WIFI_SSID, WIFI_SENHA);
+  } else {                                 // modo BLE: auditoria + servidor remoto, sem nuvem
+    initBLERemoto();
+    xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
+  }
 }
 
 const int PINO_SLIDER = 39;
@@ -355,9 +385,12 @@ void mostrar() {   // o display acompanha a aba aberta na página (modoTela)
   }
   if (modoTela == 0) {                 // Sensores
     tela.setCursor(0, 0);  tela.print("Sensores");
+    tela.setCursor(72, 0);             // canto: modo de operação e estado da conexão (RF02)
+    if (modoOp == "nuvem") tela.print(WiFi.status() == WL_CONNECTED ? "NUVEM ok" : "NUVEM..");
+    else tela.print("modo BLE");
     tela.setTextSize(2);
     tela.setCursor(0, 22); tela.printf("%.1f C", ultTemp);
-    tela.setCursor(0, 46); tela.printf("%.0f %% umid", ultUmid);
+    tela.setCursor(0, 46); tela.printf("%.0f %% um", ultUmid);
   } else if (modoTela == 2) {          // Wi-Fi
     tela.setCursor(0, 0);  tela.print("Redes Wi-Fi");
     tela.setCursor(0, 16); tela.printf("Redes: %d", uiWifiTotal);
@@ -385,6 +418,14 @@ void lerComando() {   // a página manda "MODO:sensores|ble|wifi" pela serial
       int a = 0, b = 0, d = 0, e = 0;
       if (sscanf(c.c_str(), "CONTA:%d:%d:%d:%d", &a, &b, &d, &e) == 4) {
         uiBleTotal = a; uiBleCritico = b; uiWifiTotal = d; uiWifiInseg = e;
+      }
+    } else if (c.startsWith("OP:")) {   // alterna o modo de operação; reinicia na nova configuração
+      String op = c.substring(3); op.trim();
+      if ((op == "ble" || op == "nuvem") && op != modoOp) {
+        prefs.putString("modo", op);
+        linha(String("trocando para modo ") + op + ", reiniciando...");
+        delay(300);
+        ESP.restart();
       }
     }
   }
@@ -428,7 +469,7 @@ void loop() {
     n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, v);
     primeiro = false;
   }
-  snprintf(buf + n, sizeof buf - n, "},\"modo\":%d}", modoTela);   // modo: o que o display mostra agora
+  snprintf(buf + n, sizeof buf - n, "},\"modo\":%d,\"op\":\"%s\"}", modoTela, modoOp.c_str());   // modo da tela + modo de operação
   linha(buf);
 
   // TX do Bluetooth remoto: JSON dos sensores uma vez por segundo, enquanto houver cliente
@@ -441,6 +482,28 @@ void loop() {
                ",\"ay\":" + String(eixo(a + 2), 2) + ",\"az\":" + String(eixo(a + 4), 2) +
                ",\"corte\":" + String(corteRSSI) + "}\n";
     notificar(j);
+  }
+
+  // Nuvem (só no modo "nuvem"): envia o estado a cada 5 s (RF04) + histórico a cada 60 s (RF05).
+  if (modoOp == "nuvem" && WiFi.status() == WL_CONNECTED) {
+    if (!wifiAvisado) { wifiAvisado = true; linha(String("WiFi OK ip=") + WiFi.localIP().toString()); }
+    if (millis() - ultimoEnvio > 5000) {
+      ultimoEnvio = millis();
+      int som = maximo - minimo;
+      String base = "\"temp\":" + String(temp, 1) + ",\"umid\":" + String(umid, 1) +
+                    ",\"luz\":" + String(apds16(0x94)) + ",\"prox\":" + String(prox) +
+                    ",\"som\":" + String(som) + ",\"ax\":" + String(eixo(a), 2) +
+                    ",\"ay\":" + String(eixo(a + 2), 2) + ",\"az\":" + String(eixo(a + 4), 2);
+      String caminho = String("/devices/") + DEVICE_ID;
+      int c1 = firebase("PUT", caminho + "/latest", "{" + base + ",\"ts\":{\".sv\":\"timestamp\"}}");
+      firebase("PUT", caminho + "/status",
+               "{\"online\":true,\"rssi\":" + String(WiFi.RSSI()) + ",\"firmware\":\"0.4.0\",\"visto_por_ultimo\":{\".sv\":\"timestamp\"}}");
+      linha(String("firebase latest -> HTTP ") + c1);
+      if (millis() - ultimoHist > 60000) {
+        ultimoHist = millis();
+        firebase("POST", caminho + "/history", "{" + base + ",\"ts\":{\".sv\":\"timestamp\"}}");
+      }
+    }
   }
   delay(100);
 }

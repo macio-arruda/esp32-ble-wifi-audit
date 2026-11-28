@@ -100,6 +100,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except Exception:
                 pass
             self.responder(b"ok", "text/plain")
+        elif caminho == "/operacao":   # a página alterna o modo de operação (BLE <-> nuvem); a placa reinicia
+            tam = int(self.headers.get("Content-Length", 0))
+            op = self.rfile.read(tam).decode(errors="replace").strip()[:8]
+            s = porta["serial"]
+            try:
+                if s and op in ("ble", "nuvem"):
+                    s.write(("OP:" + op + "\n").encode())
+            except Exception:
+                pass
+            self.responder(b"ok", "text/plain")
         else:
             self.responder(b"", "text/plain")
 

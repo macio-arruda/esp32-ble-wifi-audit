@@ -14,12 +14,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - OLED espelha os números do painel, para o display e o dashboard baterem.
 - Firmware portado para PlatformIO (`firmware/`), compilável a partir do repositório.
 - Servidor Bluetooth LE (Nordic UART Service) protegido por PIN, seguindo o contrato de `docs/bluetooth-remoto.md`: pareamento com passkey estático, Secure Connections, MITM e bonding; TX com o JSON dos sensores e RX com os comandos OLED, CORTE, MODO e PING; pausa as varreduras enquanto houver cliente. Nome e PIN vêm do `.env`, fora do Git.
+- Envio à nuvem (Firebase Realtime Database) no modo Nuvem: estado atual a cada 5 s e histórico com data e hora (RF04/RF05), com data pelo carimbo de tempo do servidor.
+- Modo de operação alternável pelo painel (botão "Modo da placa"): BLE (auditoria + servidor remoto) ou Nuvem (envia ao Firebase). Como BLE e TLS não cabem juntos na memória do ESP32, os dois se alternam, a placa reinicia no modo escolhido (guardado na memória não-volátil) e o OLED mostra o modo e o estado da conexão.
 
 ### Pendente (para as próximas versões)
 - Uso do gesto para reconhecer alarme.
-- Conexão Wi-Fi, relógio, envio ao Firebase e histórico.
 - Dashboard na nuvem com login, tempo real e gráficos históricos.
 - Comandos do dashboard com confirmação e registro de eventos.
+- Alarme por limite sinalizado nas duas interfaces e registrado como evento.
 
 ## [0.1.0] — 28/11/2026
 ### Adicionado
