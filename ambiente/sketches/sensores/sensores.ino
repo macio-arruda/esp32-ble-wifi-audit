@@ -218,6 +218,8 @@ const Nota SOM_COMANDO[]     = {{784, 70}, {1175, 140}, {0, 0}};
 const Nota SOM_GESTO[]       = {{1568, 45}, {2093, 45}, {0, 0}};
 const Nota SOM_RECONHECIDO[] = {{1047, 90}, {784, 90}, {523, 180}, {0, 0}};
 volatile const Nota *somPedido = nullptr;
+// PWM direto (LEDC): a função de tom do Arduino cria outra tarefa e a memória não sobra no modo BLE.
+void som(uint16_t f) { if (f) ledcWriteTone(PINO_BUZZER, f); else ledcWrite(PINO_BUZZER, 0); }
 #define tocar(m) (somPedido = (m))   // macro: o pré-processador do .ino não gera protótipo antes da struct
 
 void tarefaSom(void *) {
@@ -225,16 +227,16 @@ void tarefaSom(void *) {
   for (;;) {
     if (alarme) {                                   // sirene: alterna grave e agudo a cada 250 ms
       estavaEmAlarme = true;
-      tone(PINO_BUZZER, (millis() / 250) % 2 ? 2400 : 1600);
+      som((millis() / 250) % 2 ? 2400 : 1600);
       vTaskDelay(pdMS_TO_TICKS(25));
       continue;
     }
-    if (estavaEmAlarme) { noTone(PINO_BUZZER); estavaEmAlarme = false; somPedido = SOM_RECONHECIDO; }
+    if (estavaEmAlarme) { som(0); estavaEmAlarme = false; somPedido = SOM_RECONHECIDO; }
     const Nota *m = (const Nota *)somPedido;
     if (m) {
       somPedido = nullptr;
-      for (; m->f && !alarme; m++) { tone(PINO_BUZZER, m->f); vTaskDelay(pdMS_TO_TICKS(m->ms)); }
-      noTone(PINO_BUZZER);
+      for (; m->f && !alarme; m++) { som(m->f); vTaskDelay(pdMS_TO_TICKS(m->ms)); }
+      som(0);
     }
     vTaskDelay(pdMS_TO_TICKS(20));
   }
@@ -499,9 +501,12 @@ void setup() {
   xTaskCreatePinnedToCore(vigiarBotao, "botao", 2048, nullptr, 1, nullptr, 1);
   pinMode(RGB_R, OUTPUT); pinMode(RGB_G, OUTPUT); pinMode(RGB_B, OUTPUT);
   for (int p : BARRA) pinMode(p, OUTPUT);
-  pinMode(PINO_BUZZER, OUTPUT);
-  xTaskCreatePinnedToCore(tarefaSom, "som", 2048, nullptr, 1, nullptr, 1);
-  tocar(SOM_PARTIDA);            // a placa ligou
+  if (modoOp == "nuvem") {         // som só no modo Nuvem: no modo BLE a memória não comporta a tarefa extra
+    ledcAttach(PINO_BUZZER, 2000, 8);
+    ledcWrite(PINO_BUZZER, 0);
+    xTaskCreatePinnedToCore(tarefaSom, "som", 2048, nullptr, 1, nullptr, 1);
+    tocar(SOM_PARTIDA);            // a placa ligou
+  }
   tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   tela.setTextColor(SSD1306_WHITE);
   if (modoOp == "nuvem") {                 // modo nuvem: Wi-Fi + Firebase, sem BLE (TLS precisa da memória)

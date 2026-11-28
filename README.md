@@ -127,7 +127,7 @@ Nenhuma credencial vai para o Git.
 - O **slider** ajusta o limite em uso. O bar graph mostra a posição e o LED RGB acompanha.
 - O **OLED** mostra as leituras, o modo de operação e o estado da conexão.
 - **Alarme de violação:** sacudir ou inclinar a placa dispara o alarme. O LED RGB fica vermelho, o OLED mostra a tela de alarme, o painel e o dashboard avisam e, no modo Nuvem, o evento é gravado em `events/`. Aproximar a mão do sensor de proximidade reconhece e silencia o alarme.
-- **Buzzer** (na saída servo, GPIO 25): sirene enquanto o alarme estiver ativo, descida de três notas quando ele é reconhecido, arpejo ao ligar, "plim" quando chega um comando do dashboard e blip a cada gesto. Os efeitos são originais, em estilo 8 bits.
+- **Buzzer** (na saída servo, GPIO 25, só no modo Nuvem): sirene enquanto o alarme estiver ativo, descida de três notas quando ele é reconhecido, arpejo ao ligar, "plim" quando chega um comando do dashboard e blip a cada gesto. Os efeitos são originais, em estilo 8 bits.
 - **Gestos:** deslizar a mão sobre o sensor para a direita avança a tela do OLED, para a esquerda volta. Com alarme ativo, qualquer gesto o reconhece. Cada gesto é registrado como evento.
 
 **Login:** o dashboard e o painel local abrem numa tela de login e só mostram dados depois que o usuário cadastrado no Firebase entra. O botão Sair encerra a sessão.
@@ -153,8 +153,18 @@ Mostra os valores em tempo real, se a placa está online ou offline (offline ap�
 - **Nuvem e BLE se excluem:** a placa reinicia ao trocar de modo. No modo Nuvem não há auditoria de rádio nem Bluetooth remoto.
 - **Bluetooth remoto:** a placa ainda não força o pareamento ao conectar. Por isso os sensores chegam sem PIN e os comandos são recusados.
 - **Som:** o valor é um nível relativo do microfone, sem calibração. Não é dB.
+- **Buzzer só no modo Nuvem:** no modo BLE a varredura Bluetooth ocupa quase toda a memória, e a tarefa extra do som fazia a placa reiniciar. Por isso o som fica desligado nesse modo.
 - **Pinos analógicos:** com o rádio ligado, só o bloco ADC1 (pinos 32 a 39) lê corretamente.
 - **Auditoria de rádio:** é só escuta. A placa nunca conecta nem interage com aparelhos de terceiros.
+
+## Aprimoramentos futuros
+
+- **Aviso em broadcast para dispositivos críticos:** quando a auditoria encontrar um aparelho crítico por perto, a placa anuncia um alerta por Bluetooth (beacon) para quem estiver no ambiente. Como a auditoria hoje é só escuta, o alerta seria um anúncio da própria placa, lido por quem tiver o app ou o painel aberto, sem conectar nem escrever em aparelho de terceiros.
+- **Som também no modo BLE:** liberar memória na varredura (menos aparelhos guardados, buffers menores) para a sirene funcionar nos dois modos.
+- **Gestos laterais:** calibrar distância e limiares para esquerda e direita.
+- **Bluetooth remoto com pareamento forçado:** pedir o PIN ao conectar, para os comandos por Bluetooth funcionarem e os sensores deixarem de chegar sem PIN.
+- **Reconexão testada:** derrubar a rede de propósito e medir quanto tempo a placa leva para voltar a enviar.
+- **Notificação de alarme** por e-mail, Telegram ou push, e exportação do histórico em CSV.
 
 ## Checklist de requisitos e evidências
 
