@@ -6,7 +6,9 @@ Projeto IoT da disciplina de **Interoperabilidade (Básico)**, com a placa RoboC
 **Professor:** Fernando Carvalho
 **Aulas:** 27/11/2026 (sex) e 28/11/2026 (sáb)
 
-A Sentinela acompanha um laboratório ou uma sala de servidores. Ela mede temperatura, umidade, luz, som e presença. Pelo acelerômetro, percebe quando alguém mexe no equipamento. O estado aparece na própria placa (OLED, LED RGB e bar graph) e vai para a nuvem, onde um dashboard mostra os valores em tempo real, guarda o histórico e manda comandos de volta para a placa. Como parte do tema de interoperabilidade, a placa também faz uma auditoria passiva de BLE e Wi-Fi do ambiente: lista os aparelhos e as redes por perto e aponta as falhas de segurança que eles anunciam.
+A Sentinela é uma auditoria passiva de rádio para laboratórios. A placa escuta os aparelhos Bluetooth e as redes Wi-Fi ao redor e aponta as falhas de segurança que eles anunciam: endereço MAC rastreável, pareamento aberto, nome exposto, rastreador por perto, rede sem senha, WEP, WPA antigo e WPS ligado. O slider da placa define o corte de RSSI, que decide o que conta como perto, e o OLED mostra quantos aparelhos críticos estão dentro dele. O painel local classifica cada aparelho e cada rede e explica cada falha. A placa só escuta o que é anunciado: nunca conecta nem interage com aparelho de terceiros.
+
+Em volta desse núcleo, a placa mede o ambiente (temperatura, umidade, luz e som), dispara um alarme quando alguém mexe nela (acelerômetro) e manda o estado para a nuvem, onde um dashboard com login mostra os valores em tempo real, guarda o histórico e envia comandos de volta.
 
 Problema, ideação, escopo, funcionalidades com critério de aceite e riscos estão na [especificação](ambiente/docs/especificacao.md).
 

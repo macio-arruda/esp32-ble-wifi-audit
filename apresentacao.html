@@ -34,6 +34,7 @@
   /* slide 2 */
   .grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1em; flex: 1; align-content: center; }
   .card { border: 1px solid var(--borda); border-radius: 12px; padding: 1em 1.1em; }
+  .card.destaque { border: 2px solid var(--acento); background: #fbfaff; }
   .card h3 { margin: 0 0 .6em; font-size: 1.3em; display: flex; align-items: center; gap: .45em; }
   .card ul { margin: 0; padding-left: 1.1em; color: var(--fraco); line-height: 1.6; font-size: 1.08em; }
   .ic { width: 1.7em; height: 1.7em; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--acento-fraco); font-size: .95em; }
@@ -70,10 +71,10 @@
     <div class="s1">
       <div>
         <h1>Sentinela de Laboratório</h1>
-        <p class="lead">Uma placa ESP32 que vigia o ambiente e a violação física de um laboratório, manda tudo à nuvem e recebe comandos de volta.</p>
-        <div class="problema"><b>O problema:</b> não há aviso imediato quando o ambiente sai da faixa segura (calor, umidade, ruído) nem quando alguém mexe no equipamento sem autorização. Quando alguém percebe, o dano já aconteceu.</div>
+        <p class="lead">Uma placa ESP32 que escuta os aparelhos Bluetooth e as redes Wi-Fi ao redor e aponta as falhas de segurança que eles anunciam.</p>
+        <div class="problema"><b>O problema:</b> num laboratório, ninguém sabe quais aparelhos e redes estão por perto, nem quais expõem falhas como MAC rastreável, pareamento aberto, rede sem senha, WEP ou WPS ligado.</div>
         <div class="chips">
-          <span class="chip">BlackBoard Wisdom (ESP32)</span><span class="chip">Firebase</span><span class="chip">Dashboard web</span><span class="chip">PlatformIO + Docker</span>
+          <span class="chip">Auditoria passiva BLE e Wi-Fi</span><span class="chip">BlackBoard Wisdom (ESP32)</span><span class="chip">Painel e dashboard web</span><span class="chip">Firebase</span>
         </div>
         <div class="equipe">David Bezerra · Leonardo Pessoa Cavalcanti · Mácio Arruda · Pedro Henrique Guimarães Liberal · Victor Rodrigues</div>
       </div>
@@ -87,14 +88,14 @@
     <div class="rotulo">O que ela faz</div>
     <h2>Funcionalidades</h2>
     <div class="grade">
-      <div class="card"><h3><span class="ic">🎛️</span>Interface local, sem rede</h3><ul><li>Botão e gestos trocam as telas do OLED</li><li>Slider ajusta o limite, bar graph mostra</li><li>LED RGB indica normal, atenção e alarme</li></ul></div>
-      <div class="card"><h3><span class="ic">🚨</span>Alarme de violação</h3><ul><li>Acelerômetro detecta sacudida ou inclinação</li><li>Sirene, LED vermelho e aviso no dashboard</li><li>Vira evento na nuvem; a mão no sensor reconhece</li></ul></div>
-      <div class="card"><h3><span class="ic">☁️</span>Nuvem e histórico</h3><ul><li>Estado no Firebase a cada 5 s</li><li>Histórico com data e hora, 1 amostra/min</li><li>Online ou offline (15 s sem atualizar)</li></ul></div>
-      <div class="card"><h3><span class="ic">📊</span>Dashboard</h3><ul><li>Valores em tempo real, sem recarregar</li><li>Gráficos de temperatura, umidade e som com filtro</li><li>Comandos: cor do LED, texto no OLED, limite</li></ul></div>
-      <div class="card"><h3><span class="ic">🔒</span>Segurança</h3><ul><li>Login por e-mail e senha no dashboard e no painel</li><li>Banco recusa acesso sem login (HTTP 401)</li><li>Credenciais fora do Git</li></ul></div>
-      <div class="card"><h3><span class="ic">📡</span>Auditoria passiva de rádio</h3><ul><li>Lista aparelhos BLE e redes Wi-Fi por perto</li><li>Aponta MAC rastreável, rede aberta, WEP, WPS</li><li>Só escuta, nunca conecta</li></ul></div>
+      <div class="card destaque"><h3><span class="ic">📡</span>Auditoria Bluetooth (BLE)</h3><ul><li>Lista os aparelhos por perto e deduz o tipo pelo anúncio</li><li>Aponta MAC público ou fixo, pareamento aberto, nome exposto, rastreador</li><li>Classifica em crítico, alerta e info</li></ul></div>
+      <div class="card destaque"><h3><span class="ic">📶</span>Auditoria Wi-Fi</h3><ul><li>Lista as redes ao alcance da placa</li><li>Aponta rede aberta, WEP, WPA antigo, WPS ligado e nome oculto</li><li>Mostra sinal, canal e o canal mais disputado</li></ul></div>
+      <div class="card destaque"><h3><span class="ic">🎚️</span>Proximidade ajustável</h3><ul><li>O slider define o corte de RSSI, de -90 a -40 dBm</li><li>Só é crítico o que tem falha grave e está dentro do corte</li><li>O OLED conta os críticos ao vivo</li></ul></div>
+      <div class="card"><h3><span class="ic">🔎</span>Ver falhas</h3><ul><li>Para cada aparelho ou rede: o que foi visto, por que é risco e como corrigir</li><li>Só escuta o que é anunciado: nunca conecta nem ataca</li></ul></div>
+      <div class="card"><h3><span class="ic">☁️</span>Nuvem e dashboard</h3><ul><li>Estado no Firebase a cada 5 s, histórico e eventos</li><li>Dashboard com login, gráficos e comandos confirmados</li></ul></div>
+      <div class="card"><h3><span class="ic">🚨</span>Violação física</h3><ul><li>Mexeu na placa, o acelerômetro dispara o alarme</li><li>Sirene, LED vermelho e evento registrado na nuvem</li></ul></div>
     </div>
-    <div class="faixa">13 de 15 requisitos testados na placa em 28/11 <span>comando confirmado em 2,6 s · estado a cada 4 a 5 s · 3 alarmes gravados como evento</span></div>
+    <div class="faixa">Na sala de aula, em 2 minutos <span>254 aparelhos BLE vistos, 25 em alerta · 30 redes Wi-Fi, 12 abertas ou com WEP</span></div>
     <div class="rodape"><span>Evidências no README do repositório · release v1.0.0</span><span>2 / 3</span></div>
   </section>
 
@@ -102,7 +103,7 @@
   <section class="slide">
     <div class="rotulo">Como funciona</div>
     <h2>Arquitetura</h2>
-<div class="arq-svg"><svg viewBox="0 0 1200 470" role="img" aria-label="Arquitetura: placa, Firebase, dashboard, máquina local e cliente Bluetooth">
+<div class="arq-svg"><svg viewBox="0 0 1200 470" role="img" aria-label="Arquitetura: ambiente de rádio, placa, painel local, Firebase e dashboard">
   <defs>
     <marker id="pt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4a4f66"/></marker>
   </defs>
@@ -111,53 +112,57 @@
     .s { font: 500 14px Inter, -apple-system, sans-serif; fill: #4a4f66; }
     .r { font: 500 13px Inter, -apple-system, sans-serif; fill: #6b7086; }
     .l { stroke: #4a4f66; stroke-width: 2; fill: none; }
+    .c { font: 700 13px Inter, -apple-system, sans-serif; }
   </style>
-  <!-- placa -->
-  <rect x="10" y="10" width="330" height="360" rx="14" fill="#fbfaff" stroke="#6a5ae0" stroke-width="2.5"/>
-  <text class="t" x="30" y="42">BlackBoard Wisdom (ESP32)</text>
-  <rect x="30" y="62" width="290" height="80" rx="10" fill="#fff" stroke="#c9c2f7"/>
-  <text class="t" x="46" y="92">Sensores</text><text class="s" x="46" y="118">HTU21D, APDS-9960, MMA8452Q, som</text>
-  <rect x="30" y="158" width="290" height="80" rx="10" fill="#fff" stroke="#c9c2f7"/>
-  <text class="t" x="46" y="188">Interface local</text><text class="s" x="46" y="214">OLED, botão, slider, LEDs, buzzer</text>
-  <rect x="30" y="254" width="290" height="96" rx="10" fill="#fff" stroke="#c9c2f7"/>
-  <text class="t" x="46" y="284">Rádio</text><text class="s" x="46" y="310">Wi-Fi (modo Nuvem)</text><text class="s" x="46" y="332">ou BLE (modo BLE)</text>
-  <!-- firebase -->
-  <rect x="470" y="10" width="300" height="160" rx="14" fill="#fdf3e6" stroke="#e08a1e" stroke-width="2.5"/>
-  <text class="t" x="490" y="42">Firebase Realtime Database</text>
-  <text class="s" x="490" y="72">devices/sentinela-01</text>
-  <text class="s" x="490" y="98">status · latest · history</text>
-  <text class="s" x="490" y="124">events · comando · config</text>
-  <text class="r" x="490" y="152">só com usuário autenticado</text>
-  <!-- dashboard -->
-  <rect x="890" y="25" width="300" height="130" rx="14" fill="#e8f7ef" stroke="#19a463" stroke-width="2.5"/>
-  <text class="t" x="910" y="57">Dashboard web</text>
-  <text class="s" x="910" y="85">login, tempo real, online/offline</text>
-  <text class="s" x="910" y="109">gráficos com filtro de período</text>
-  <text class="s" x="910" y="133">comandos com confirmação</text>
-  <!-- máquina local -->
-  <rect x="470" y="215" width="300" height="155" rx="14" fill="#f7f8fb" stroke="#9aa0b6" stroke-width="2"/>
-  <text class="t" x="490" y="245">Máquina que hospeda a placa</text>
-  <rect x="485" y="262" width="120" height="90" rx="10" fill="#fff" stroke="#c4c8d6"/>
-  <text class="t" x="499" y="295">Ponte serial</text><text class="s" x="499" y="320">RFC2217</text>
-  <rect x="645" y="262" width="110" height="90" rx="10" fill="#fff" stroke="#c4c8d6"/>
-  <text class="t" x="659" y="295">Painel local</text><text class="s" x="659" y="320">:8080</text>
-  <!-- cliente bluetooth -->
-  <rect x="890" y="255" width="300" height="90" rx="14" fill="#f7f8fb" stroke="#9aa0b6" stroke-width="2" stroke-dasharray="7 5"/>
-  <text class="t" x="910" y="290">Outra máquina</text><text class="s" x="910" y="316">aba Bluetooth do painel (Chrome)</text>
-  <!-- ligações -->
-  <path class="l" d="M340,80 L466,80" marker-end="url(#pt)"/>
-  <text class="r" x="354" y="68">estado a cada 5 s</text>
-  <path class="l" d="M470,140 L344,140" marker-end="url(#pt)"/>
-  <text class="r" x="354" y="162">comandos</text>
-  <path class="l" d="M770,90 L886,90" marker-start="url(#pt)" marker-end="url(#pt)"/>
-  <text class="r" x="782" y="78">HTTPS + login</text>
-  <path class="l" d="M340,307 L481,307" marker-end="url(#pt)"/>
-  <text class="r" x="354" y="295">USB serial</text>
-  <path class="l" d="M605,307 L641,307" marker-start="url(#pt)" marker-end="url(#pt)"/>
-  <path class="l" d="M1040,345 L1040,425 L175,425 L175,374" stroke-dasharray="7 5" marker-end="url(#pt)"/>
-  <text class="r" x="470" y="450">modo BLE: Nordic UART protegido por PIN</text>
+  <rect x="10" y="20" width="230" height="200" rx="14" fill="#fff" stroke="#9aa0b6" stroke-width="2" stroke-dasharray="7 5"/>
+  <text class="t" x="28" y="52">Ambiente de rádio</text>
+  <text class="s" x="28" y="84">aparelhos Bluetooth</text>
+  <text class="s" x="28" y="104">anunciando</text>
+  <text class="s" x="28" y="136">redes Wi-Fi</text>
+  <text class="s" x="28" y="156">(beacons)</text>
+  <text class="r" x="28" y="190">celulares, fones, TVs,</text>
+  <text class="r" x="28" y="208">rastreadores, roteadores</text>
+  <rect x="330" y="20" width="310" height="270" rx="14" fill="#fbfaff" stroke="#6a5ae0" stroke-width="2.5"/>
+  <text class="t" x="350" y="52">BlackBoard Wisdom (ESP32)</text>
+  <rect x="348" y="68" width="274" height="74" rx="10" fill="#fff" stroke="#c9c2f7"/>
+  <text class="t" x="362" y="96">Rádio</text><text class="s" x="362" y="122">varre BLE e Wi-Fi, alternando</text>
+  <rect x="348" y="152" width="274" height="58" rx="10" fill="#fff" stroke="#c9c2f7"/>
+  <text class="t" x="362" y="186">Slider = corte de RSSI</text>
+  <rect x="348" y="220" width="274" height="56" rx="10" fill="#fff" stroke="#c9c2f7"/>
+  <text class="s" x="362" y="244">OLED com os críticos, sensores,</text><text class="s" x="362" y="264">acelerômetro e sirene</text>
+  <rect x="730" y="20" width="460" height="200" rx="14" fill="#f7f8fb" stroke="#9aa0b6" stroke-width="2"/>
+  <text class="t" x="750" y="52">Máquina com a placa no USB</text>
+  <rect x="748" y="70" width="120" height="130" rx="10" fill="#fff" stroke="#c4c8d6"/>
+  <text class="t" x="762" y="104">Ponte</text><text class="t" x="762" y="124">serial</text><text class="s" x="762" y="150">RFC2217</text>
+  <rect x="900" y="70" width="272" height="130" rx="10" fill="#efedff" stroke="#6a5ae0"/>
+  <text class="t" x="914" y="100">Painel local :8080</text>
+  <text class="s" x="914" y="126">classifica cada aparelho e rede</text>
+  <text class="s" x="914" y="148">e explica as falhas</text>
+  <text class="r" x="914" y="178">abas Sensores, BLE, Wi-Fi</text>
+  <rect x="10" y="250" width="230" height="200" rx="14" fill="#fff" stroke="#e3e5ee"/>
+  <text class="t" x="28" y="280">Régua do BLE</text>
+  <text class="c" x="28" y="312" fill="#d64545">CRÍTICO</text><text class="r" x="104" y="312">falha grave, perto</text>
+  <text class="c" x="28" y="340" fill="#e08a1e">ALERTA</text><text class="r" x="104" y="340">falha moderada</text>
+  <text class="c" x="28" y="368" fill="#6a5ae0">INFO</text><text class="r" x="104" y="368">exposição leve</text>
+  <text class="r" x="28" y="406">"perto" = sinal acima</text>
+  <text class="r" x="28" y="424">do corte do slider</text>
+  <rect x="730" y="290" width="220" height="160" rx="14" fill="#fdf3e6" stroke="#e08a1e" stroke-width="2.5"/>
+  <text class="t" x="748" y="322">Firebase</text>
+  <text class="s" x="748" y="350">estado a cada 5 s</text><text class="s" x="748" y="374">histórico e eventos</text><text class="s" x="748" y="398">comandos</text>
+  <text class="r" x="748" y="432">só com login</text>
+  <rect x="990" y="290" width="200" height="160" rx="14" fill="#e8f7ef" stroke="#19a463" stroke-width="2.5"/>
+  <text class="t" x="1008" y="322">Dashboard web</text>
+  <text class="s" x="1008" y="350">login</text><text class="s" x="1008" y="374">tempo real</text><text class="s" x="1008" y="398">gráficos e comandos</text>
+  <path class="l" d="M240,120 L326,120" marker-end="url(#pt)"/>
+  <text class="r" x="250" y="108">só escuta</text>
+  <path class="l" d="M640,135 L744,135" marker-end="url(#pt)"/>
+  <text class="r" x="652" y="123">USB, JSON</text>
+  <path class="l" d="M868,135 L896,135" marker-start="url(#pt)" marker-end="url(#pt)"/>
+  <path class="l" d="M485,290 L485,370 L726,370" marker-end="url(#pt)"/>
+  <text class="r" x="500" y="358">modo Nuvem (HTTPS)</text>
+  <path class="l" d="M950,370 L986,370" marker-start="url(#pt)" marker-end="url(#pt)"/>
 </svg></div>
-    <div class="nota"><b>Modo Nuvem:</b> Wi-Fi, envio ao Firebase, comandos e sirene. <b>Modo BLE:</b> auditoria de rádio e acesso remoto com PIN. Os dois se alternam porque Bluetooth e TLS não cabem juntos na memória do ESP32.</div>
+    <div class="nota">As varreduras de Bluetooth e Wi-Fi dividem o mesmo rádio e se alternam. No modo Nuvem a placa envia ao Firebase em vez de varrer, porque Bluetooth e TLS não cabem juntos na memória do ESP32.</div>
     <div class="rodape"><span>Repositório: construcao-software-1-basico · Hackster.io: Sentinela de Laboratório</span><span>3 / 3</span></div>
   </section>
 
