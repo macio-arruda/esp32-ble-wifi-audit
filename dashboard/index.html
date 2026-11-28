@@ -184,6 +184,8 @@
 
   function sair() {
     try { sessionStorage.removeItem('sessao'); } catch (e) {}
+    sessao = null;
+    history.replaceState(null, '', '#login');
     location.reload();   // recarrega sem sessão: volta para a tela de login, sem dados na página
   }
 
@@ -313,18 +315,29 @@
       await entrar($('email').value.trim(), $('senha').value);
       $('senha').value = '';
       $('login-erro').textContent = '';
+      history.replaceState(null, '', '#painel');
       iniciar();
     } catch (err) {
       $('login-erro').textContent = err.message;
     }
   });
 
-  if (!CFG.apiKey || CFG.apiKey.startsWith('COLE_AQUI')) {
-    $('sem-config').hidden = false;
-  } else {
-    try { sessao = JSON.parse(sessionStorage.getItem('sessao')); } catch (e) {}
-    if (sessao && sessao.refreshToken) iniciar(); else $('tela-login').hidden = false;
+  // sem sessão válida, qualquer acesso é direcionado para a tela de login (#login)
+  function irParaLogin(semConfig) {
+    history.replaceState(null, '', '#login');
+    $('painel').hidden = true;
+    $('tela-login').hidden = false;
+    $('sem-config').hidden = !semConfig;
+    const botao = $('tela-login').querySelector('button');
+    botao.disabled = semConfig;   // sem a Web API key não dá para autenticar
+    botao.style.opacity = semConfig ? .45 : '';
   }
+
+  const semConfig = !CFG.apiKey || CFG.apiKey.startsWith('COLE_AQUI');
+  try { sessao = JSON.parse(sessionStorage.getItem('sessao')); } catch (e) {}
+  if (!semConfig && sessao && sessao.refreshToken) { history.replaceState(null, '', '#painel'); iniciar(); }
+  else irParaLogin(semConfig);
+  window.addEventListener('hashchange', () => { if (!sessao) irParaLogin(semConfig); });
 </script>
 </body>
 </html>
