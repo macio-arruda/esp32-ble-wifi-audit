@@ -2,6 +2,22 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Versionamento Semântico](https://semver.org/lang/pt-BR/). Cada versão fecha uma sprint da especificação da disciplina.
 
+## [1.1.0] — 28/11/2026 · Fechamento da entrega
+
+### Adicionado
+- Buzzer na saída servo (GPIO 25, achado com o sketch `descobrir-buzzer`): sirene no alarme, som de reconhecimento, de partida, de comando recebido e de gesto, tocados numa tarefa própria para não travar o loop. Só no modo Nuvem: no modo BLE a memória não comporta a tarefa do som, e a placa reiniciava.
+- Apresentação de 3 páginas para a turma (`apresentacao.html`): solução, funcionalidades e arquitetura, com foco na auditoria passiva de BLE e Wi-Fi.
+- Publicações: projeto no Hackster.io, postagem no LinkedIn e vídeo da demonstração, com os links no README.
+- Seção de aprimoramentos futuros no README, com o aviso em broadcast para dispositivos críticos.
+
+### Alterado
+- README, apresentação e Hackster passam a ter a auditoria passiva de BLE e Wi-Fi como núcleo do projeto; ambiente, alarme e nuvem ficam como apoio.
+- Ajustes visuais no painel local (botão Sair na lateral, cartão de depuração oculto) e no dashboard (campo de corte de RSSI).
+- Repositório público.
+
+### Não concluído
+- Publicação no Lattes.
+
 ## [1.0.0] — 28/11/2026 · Sprint 4: comandos, alarmes e fechamento
 
 ### Adicionado
@@ -12,7 +28,6 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - Login do Firebase também no painel local, com a mesma conta. Configuração em `ambiente/painel/config.js`, fora do Git.
 - Regras de acesso publicadas no Realtime Database: leitura e escrita só com usuário autenticado. `firebase/firebase.json` permite publicar pela CLI.
 - README com instalação, configuração, uso, limitações, autores, uso de IA e checklist de requisitos com evidências.
-- Buzzer na saída servo (GPIO 25, achado com o sketch `descobrir-buzzer`): sirene no alarme, som de reconhecimento, de partida, de comando recebido e de gesto, tocados numa tarefa própria para não travar o loop. Só no modo Nuvem: no modo BLE a memória não comporta a tarefa do som, e a placa reiniciava.
 
 ### Não concluído
 - Gestos laterais: no teste na placa só o gesto "baixo" foi reconhecido. Esquerda e direita precisam de calibração.
