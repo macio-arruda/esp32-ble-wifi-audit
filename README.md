@@ -1,5 +1,9 @@
 # Sentinela de Laboratório
 
+> **Projeto em grupo.** Feito pelo Grupo 4 do Mestrado Profissional em Engenharia de Software da CESAR School (MPES 2026.2), na disciplina de Interoperabilidade, com o professor Fernando Carvalho. Autores: David Bezerra, Leonardo Pessoa Cavalcanti, Mácio Arruda, Pedro Henrique Guimarães Liberal e Victor Rodrigues.
+>
+> Este repositório é um recorte da pasta `interoperabilidade` do [repositório original do grupo](https://github.com/MPES-Grupo-4-Projeto-Fundacao-Pavel/construcao-software-1-basico/tree/main/interoperabilidade), com o histórico de commits preservado e cada commit com o autor original. As tags, as releases e a entrega avaliada estão no original.
+
 Projeto IoT da disciplina de **Interoperabilidade (Básico)**, com a placa RoboCore BlackBoard Wisdom (ESP32).
 
 **Módulo:** Construção de Software I (Básico), MPES 2026.2, Grupo 4
