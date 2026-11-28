@@ -123,6 +123,7 @@ Nenhuma credencial vai para o Git.
 - O **botão** passa o display para a próxima tela (Sensores, BLE, Wi-Fi).
 - O **slider** ajusta o limite em uso. O bar graph mostra a posição e o LED RGB acompanha.
 - O **OLED** mostra as leituras, o modo de operação e o estado da conexão.
+- **Alarme de violação:** sacudir ou inclinar a placa dispara o alarme. O LED RGB fica vermelho, o OLED mostra a tela de alarme, o painel e o dashboard avisam e, no modo Nuvem, o evento é gravado em `events/`. Aproximar a mão do sensor de proximidade reconhece e silencia o alarme.
 
 **Painel local** (`http://localhost:8080`, na máquina com a placa no USB): mostra sensores, a auditoria BLE e Wi-Fi com o botão "Ver falhas" e a troca de modo da placa ("Modo da placa"). Detalhes em [`ambiente/README.md`](ambiente/README.md#o-que-o-painel-faz).
 
@@ -140,7 +141,6 @@ Mostra os valores em tempo real, se a placa está online ou offline (offline ap�
 ## Limitações
 
 - **Autenticação (RNF03):** o dashboard ainda lê o banco sem login, e o banco segue em modo de teste. As regras de `firebase/regras.json` já exigem autenticação, mas só entram em vigor quando o Authentication por e-mail e senha for ligado e a tela de login for feita.
-- **Alarme (RF10):** a detecção de alarme por limite, sinalizada nas duas interfaces e registrada como evento, está pendente. O reconhecimento de alarme por gesto também.
 - **Nuvem e BLE se excluem:** a placa reinicia ao trocar de modo. No modo Nuvem não há auditoria de rádio nem Bluetooth remoto.
 - **Bluetooth remoto:** a placa ainda não força o pareamento ao conectar. Por isso os sensores chegam sem PIN e os comandos são recusados.
 - **Som:** o valor é um nível relativo do microfone, sem calibração. Não é dB.
