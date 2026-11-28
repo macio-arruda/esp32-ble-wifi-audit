@@ -1,0 +1,314 @@
+// Sentinela de Laboratório — firmware da BlackBoard Wisdom (ESP32).
+// Lê os sensores, aciona os atuadores (LED RGB, bar graph, OLED) e faz auditoria passiva de BLE e Wi-Fi.
+// Manda uma linha JSON por leitura na serial; recebe comandos "MODO:" e "CONTA:" do painel.
+// I2C em SDA 21 / SCL 22:
+//   0x40 HTU21D (temperatura e umidade) · 0x39 APDS-9960 (luz RGB e proximidade) · 0x1D MMA8452Q (acelerômetro)
+// Mic no GPIO 36, slider no GPIO 39, botão no GPIO 27, LED RGB em 19/23/18, bar graph em 13/4/16/17.
+// Precisa da partição huge_app (platformio.ini já define).
+#include <Arduino.h>
+#include <Wire.h>
+#include <WiFi.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <BLEDevice.h>
+#include <BLEScan.h>
+#include <BLEAdvertisedDevice.h>
+
+Adafruit_SSD1306 tela(128, 64, &Wire, -1);   // OLED I2C em 0x3C
+volatile int corteRSSI = -60;                // ajustado pelo slider, lido pela varredura BLE
+volatile int criticos = 0;                   // dispositivos perto (acima do corte) e com falha grave, para o OLED
+volatile int totalBLE = 0;                   // dispositivos vistos no último ciclo de varredura
+volatile int totalWiFi = 0;                  // redes Wi-Fi do último ciclo
+volatile int inseguras = 0;                  // redes abertas ou WEP
+volatile int uiBleTotal = 0, uiBleCritico = 0, uiWifiTotal = 0, uiWifiInseg = 0;   // contagens vindas do painel, para o OLED bater com a tela
+volatile float ultTemp = 0, ultUmid = 0;     // últimas leituras, para a tela de sensores
+volatile int modoTela = 1;                   // 0 sensores, 1 BLE, 2 Wi-Fi: a página escolhe pela aba, o botão alterna
+
+SemaphoreHandle_t serialLivre;   // as duas tarefas escrevem na serial; uma linha por vez
+
+void linha(const String &s) {
+  xSemaphoreTake(serialLivre, portMAX_DELAY);
+  Serial.println(s);
+  xSemaphoreGive(serialLivre);
+}
+
+String limpo(String s) {           // texto seguro dentro de JSON
+  String r;
+  for (char c : s) if (c >= 32 && c != '"' && c != '\\') r += c;
+  return r;
+}
+
+String fabricante(const String &dados) {   // Company ID do Bluetooth SIG, little-endian
+  if (dados.length() < 2) return "";
+  uint16_t id = (uint8_t)dados[0] | ((uint8_t)dados[1] << 8);
+  switch (id) {
+    case 0x004C: return "Apple";
+    case 0x0006: return "Microsoft";
+    case 0x0075: return "Samsung";
+    case 0x00E0: return "Google";
+    default: { char b[8]; snprintf(b, sizeof b, "0x%04X", id); return b; }
+  }
+}
+
+// Tipo do endereço BLE, que decide se o aparelho é rastreável:
+//   pub  = público, o de fábrica, nunca muda          est  = aleatório estático, só muda ao reiniciar
+//   rpa  = privado resolvível, troca a cada minutos   nrpa = privado não resolvível
+const char *tipoEndereco(BLEAdvertisedDevice &d) {
+  auto t = d.getAddressType();   // esp_ble_addr_type_t no core 3.0.7, uint8_t no 3.3.x: auto serve aos dois
+  if (t == BLE_ADDR_TYPE_PUBLIC || t == BLE_ADDR_TYPE_RPA_PUBLIC) return "pub";
+  if (t == BLE_ADDR_TYPE_RPA_RANDOM) return "est";
+  uint8_t topo = strtol(d.getAddress().toString().substring(0, 2).c_str(), nullptr, 16) >> 6;
+  return topo == 3 ? "est" : topo == 1 ? "rpa" : "nrpa";   // os 2 bits mais altos dizem o subtipo do aleatório
+}
+
+// Campo Flags do anúncio (tipo 0x01): bit 0 = pareamento aberto por tempo limitado, bit 1 = sempre descobrível. -1 = sem o campo.
+int flagsAnuncio(BLEAdvertisedDevice &d) {
+  uint8_t *p = d.getPayload();
+  size_t n = d.getPayloadLength();
+  for (size_t i = 0; p && i + 1 < n;) {
+    uint8_t tam = p[i];
+    if (tam == 0) break;
+    if (p[i + 1] == 0x01 && tam >= 2 && i + 2 < n) return p[i + 2];
+    i += tam + 1;
+  }
+  return -1;
+}
+
+// Falha grave, a mesma régua da página: endereço público (rastreável para sempre) ou pareamento aberto agora.
+bool falhaGrave(BLEAdvertisedDevice &d) {
+  int f = flagsAnuncio(d);
+  return strcmp(tipoEndereco(d), "pub") == 0 || (f >= 0 && (f & 0x01));
+}
+
+class AoVer : public BLEAdvertisedDeviceCallbacks {
+  void onResult(BLEAdvertisedDevice d) {
+    String mac = d.getAddress().toString();
+    const char *tipo = tipoEndereco(d);
+    String nome = d.haveName() ? limpo(d.getName()) : "";
+    String dados = d.haveManufacturerData() ? d.getManufacturerData() : "";
+    String fab = fabricante(dados);
+    String md;                                   // primeiros bytes do fabricante, em hex, para a página decodificar
+    for (int i = 0; i < (int)dados.length() && i < 12; i++) {
+      char h[3]; snprintf(h, sizeof h, "%02x", (uint8_t)dados[i]); md += h;
+    }
+    String svc = d.haveServiceUUID() ? limpo(d.getServiceUUID().toString()) : "";
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "{\"ble\":{\"addr\":\"%s\",\"nome\":\"%s\",\"rssi\":%d,\"aleatorio\":%s,\"tipo\":\"%s\",\"flags\":%d,"
+             "\"fab\":\"%s\",\"tx\":%d,\"md\":\"%s\",\"app\":%d,\"svc\":\"%s\"}}",
+             mac.c_str(), nome.c_str(), d.getRSSI(), tipo[0] == 'r' || tipo[0] == 'n' ? "true" : "false",
+             tipo, flagsAnuncio(d), fab.c_str(), d.haveTXPower() ? d.getTXPower() : -127,
+             md.c_str(), d.haveAppearance() ? d.getAppearance() : 0, svc.c_str());
+    linha(buf);
+  }
+};
+
+void varrerWiFi() {   // uma passada de varredura Wi-Fi: uma linha {"wifi":{...}} por rede
+  int n = WiFi.scanNetworks();
+  int inseg = 0;
+  for (int i = 0; i < n; i++) {
+    int enc = (int)WiFi.encryptionType(i);
+    if (enc == WIFI_AUTH_OPEN || enc == WIFI_AUTH_WEP) inseg++;
+    wifi_ap_record_t *ap = (wifi_ap_record_t *)WiFi.getScanInfoByIndex(i);   // o registro cru traz se o WPS está ligado
+    char buf[220];
+    snprintf(buf, sizeof buf,
+             "{\"wifi\":{\"ssid\":\"%s\",\"rssi\":%d,\"canal\":%d,\"enc\":%d,\"wps\":%d,\"bssid\":\"%s\"}}",
+             limpo(WiFi.SSID(i)).c_str(), WiFi.RSSI(i), WiFi.channel(i),
+             enc, ap ? (int)ap->wps : 0, WiFi.BSSIDstr(i).c_str());
+    linha(buf);
+  }
+  totalWiFi = n;
+  inseguras = inseg;
+  WiFi.scanDelete();
+}
+
+void varrerBLE(void *) {
+  BLEDevice::init("");
+  BLEScan *scan = BLEDevice::getScan();
+  scan->setAdvertisedDeviceCallbacks(new AoVer(), false);
+  scan->setActiveScan(true);
+  scan->setInterval(100);
+  scan->setWindow(80);
+  WiFi.mode(WIFI_STA);           // só para varrer; nunca conecta a nada
+  WiFi.disconnect();
+  int ciclo = 0;
+  for (;;) {
+    if (++ciclo % 3 == 0) varrerWiFi();          // Wi-Fi a cada 3 ciclos, nunca junto do BLE (um rádio só)
+    BLEScanResults *r = scan->start(5, false);   // 5 s de varredura, cada aparelho uma vez por ciclo
+    int c = 0;
+    for (int i = 0; i < r->getCount(); i++) {      // crítico = falha grave e perto o bastante para confiar na leitura
+      BLEAdvertisedDevice d = r->getDevice(i);
+      if (d.getRSSI() > corteRSSI && falhaGrave(d)) c++;
+    }
+    criticos = c;
+    totalBLE = r->getCount();
+    scan->clearResults();
+  }
+}
+
+const int PINO_MIC = 36;
+const int candidatos[] = {32, 33, 34, 35, 39};  // só ADC1: os únicos pinos que leem certo com o BLE ligado
+
+// Botão: cada toque passa o display para o próximo modo (sensores, BLE, Wi-Fi).
+const int PINO_BOTAO = 27;        // achado por varredura: o único pino digital que muda ao apertar
+const int BOTAO_ATIVO = LOW;      // apertado, o pino vai a 0
+
+void vigiarBotao(void *) {        // tarefa própria: o loop é lento demais para pegar um toque curto
+  bool antes = false;
+  for (;;) {
+    bool agora = digitalRead(PINO_BOTAO) == BOTAO_ATIVO;
+    if (agora && !antes) modoTela = (modoTela + 1) % 3;
+    antes = agora;
+    vTaskDelay(pdMS_TO_TICKS(30));   // amostrar a cada 30 ms também filtra o repique do contato
+  }
+}
+
+// Saídas da BlackBoard Wisdom (pinagem oficial; botão 27, slider 39 e mic 36 batem com a varredura).
+const int RGB_R = 19, RGB_G = 23, RGB_B = 18;      // LED RGB
+const int BARRA[] = {13, 4, 16, 17};               // bar graph, do 25% ao 100%
+
+void corRGB(bool r, bool g, bool b) { digitalWrite(RGB_R, r); digitalWrite(RGB_G, g); digitalWrite(RGB_B, b); }
+
+// O bar graph enche conforme o slider sobe (invertido: levantar o potenciômetro = mais LEDs = mais
+// dispositivos na busca). O RGB acompanha a barra: 25% verde, 50% e 75% azul, 100% vermelho.
+void atualizarSaidas(int slider) {
+  int nivel = 4095 - slider;                       // inverte: ponta de cima enche a barra
+  int acesos = (nivel * 4 + 2047) / 4095;          // 0..4 LEDs, arredondando
+  for (int i = 0; i < 4; i++) digitalWrite(BARRA[i], i < acesos ? HIGH : LOW);
+  if (acesos >= 4) corRGB(true, false, false);     // 100% vermelho
+  else if (acesos >= 2) corRGB(false, false, true);// 50% e 75% azul
+  else if (acesos >= 1) corRGB(false, true, false);// 25% verde
+  else corRGB(false, false, false);                // 0% apagado
+}
+
+void escrever(uint8_t end, uint8_t r, uint8_t v) {
+  Wire.beginTransmission(end); Wire.write(r); Wire.write(v); Wire.endTransmission();
+}
+
+int lerBytes(uint8_t end, uint8_t r, uint8_t *buf, uint8_t n) {
+  Wire.beginTransmission(end); Wire.write(r);
+  if (Wire.endTransmission(false) != 0) return 0;
+  return Wire.requestFrom(end, n) == n ? Wire.readBytes(buf, n) : 0;
+}
+
+float htu(uint8_t comando, int espera) {
+  Wire.beginTransmission(0x40); Wire.write(comando); Wire.endTransmission();
+  delay(espera);
+  if (Wire.requestFrom((uint8_t)0x40, (uint8_t)3) != 3) return NAN;
+  uint16_t bruto = (Wire.read() << 8 | Wire.read()) & 0xFFFC;
+  Wire.read();
+  return bruto;
+}
+
+uint16_t apds16(uint8_t r) {
+  uint8_t b[2] = {0, 0};
+  lerBytes(0x39, r, b, 2);
+  return b[0] | (b[1] << 8);
+}
+
+float eixo(uint8_t *b) {
+  int16_t v = (int16_t)((b[0] << 8) | b[1]) >> 4;   // 12 bits com sinal
+  return v / 1024.0;                                  // escala de ±2 g
+}
+
+const int PINO_SLIDER = 39;
+
+void setup() {
+  Serial.begin(115200);
+  Serial.setTimeout(30);        // leitura de comando não bloqueia o loop
+  serialLivre = xSemaphoreCreateMutex();
+  Wire.begin(21, 22);
+  escrever(0x39, 0x8F, 0x01);   // APDS: ganho de luz 4x
+  escrever(0x39, 0x80, 0x07);   // APDS: liga, luz e proximidade
+  escrever(0x1D, 0x2A, 0x01);   // MMA8452Q: modo ativo, ±2 g
+  for (int p : candidatos) pinMode(p, INPUT);
+  pinMode(PINO_BOTAO, INPUT_PULLUP);
+  xTaskCreatePinnedToCore(vigiarBotao, "botao", 2048, nullptr, 1, nullptr, 1);
+  pinMode(RGB_R, OUTPUT); pinMode(RGB_G, OUTPUT); pinMode(RGB_B, OUTPUT);
+  for (int p : BARRA) pinMode(p, OUTPUT);
+  tela.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  tela.setTextColor(SSD1306_WHITE);
+  xTaskCreatePinnedToCore(varrerBLE, "ble", 8192, nullptr, 1, nullptr, 0);
+}
+
+void mostrar() {   // o display acompanha a aba aberta na página (modoTela)
+  tela.clearDisplay();
+  tela.setTextSize(1);
+  if (modoTela == 0) {                 // Sensores
+    tela.setCursor(0, 0);  tela.print("Sensores");
+    tela.setTextSize(2);
+    tela.setCursor(0, 22); tela.printf("%.1f C", ultTemp);
+    tela.setCursor(0, 46); tela.printf("%.0f %% umid", ultUmid);
+  } else if (modoTela == 2) {          // Wi-Fi
+    tela.setCursor(0, 0);  tela.print("Redes Wi-Fi");
+    tela.setCursor(0, 16); tela.printf("Redes: %d", uiWifiTotal);
+    tela.setTextSize(2);
+    tela.setCursor(0, 36); tela.printf("%d inseg.", uiWifiInseg);
+  } else {                             // BLE
+    tela.setCursor(0, 0);  tela.print("Auditoria BLE");
+    tela.setCursor(0, 14); tela.printf("Dispositivos: %d", uiBleTotal);
+    tela.setCursor(0, 26); tela.printf("Criticos: %d", uiBleCritico);
+    tela.setTextSize(2);
+    tela.setCursor(0, 44); tela.printf("%d dBm", corteRSSI);
+  }
+  tela.display();
+}
+
+void lerComando() {   // a página manda "MODO:sensores|ble|wifi" pela serial
+  while (Serial.available()) {
+    String c = Serial.readStringUntil('\n');
+    if (c.startsWith("MODO:")) {
+      String m = c.substring(5); m.trim();
+      if (m == "sensores") modoTela = 0;
+      else if (m == "ble") modoTela = 1;
+      else if (m == "wifi") modoTela = 2;
+    } else if (c.startsWith("CONTA:")) {   // o painel manda os números que estão na tela, para o OLED bater
+      int a = 0, b = 0, d = 0, e = 0;
+      if (sscanf(c.c_str(), "CONTA:%d:%d:%d:%d", &a, &b, &d, &e) == 4) {
+        uiBleTotal = a; uiBleCritico = b; uiWifiTotal = d; uiWifiInseg = e;
+      }
+    }
+  }
+}
+
+void loop() {
+  float temp = -46.85 + 175.72 * htu(0xF3, 50) / 65536.0;
+  float umid = -6.0 + 125.0 * htu(0xF5, 16) / 65536.0;
+
+  uint8_t a[6] = {0};
+  lerBytes(0x1D, 0x01, a, 6);
+
+  uint8_t prox = 0;
+  lerBytes(0x39, 0x9C, &prox, 1);
+
+  int minimo = 4095, maximo = 0;                     // nível do som: pico a pico em 20 ms
+  unsigned long t0 = millis();
+  while (millis() - t0 < 20) {
+    int v = analogRead(PINO_MIC);
+    minimo = min(minimo, v); maximo = max(maximo, v);
+  }
+
+  // slider (0..4095) vira o corte de RSSI: slider no mínimo = -90 dBm (tudo), no máximo = -40 dBm (só coladinho)
+  int slider = analogRead(PINO_SLIDER);
+  corteRSSI = -90 + (long)slider * 50 / 4095;
+  atualizarSaidas(slider);        // bar graph e RGB seguem o slider ao vivo
+  ultTemp = temp; ultUmid = umid;
+  lerComando();
+  mostrar();
+
+  char buf[512];
+  int n = snprintf(buf, sizeof buf,
+                   "{\"temp\":%.1f,\"umid\":%.1f,\"luz\":%u,\"r\":%u,\"g\":%u,\"b\":%u,\"prox\":%u,"
+                   "\"ax\":%.2f,\"ay\":%.2f,\"az\":%.2f,\"som\":%d,\"corte\":%d,\"pinos\":{",
+                   temp, umid, apds16(0x94), apds16(0x96), apds16(0x98), apds16(0x9A), prox,
+                   eixo(a), eixo(a + 2), eixo(a + 4), maximo - minimo, corteRSSI);
+  bool primeiro = true;
+  for (int p : candidatos) {
+    int v = analogRead(p);
+    n += snprintf(buf + n, sizeof buf - n, "%s\"%d\":%d", primeiro ? "" : ",", p, v);
+    primeiro = false;
+  }
+  snprintf(buf + n, sizeof buf - n, "},\"modo\":%d}", modoTela);   // modo: o que o display mostra agora
+  linha(buf);
+  delay(100);
+}

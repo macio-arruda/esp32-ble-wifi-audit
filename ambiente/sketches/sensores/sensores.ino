@@ -52,7 +52,7 @@ String fabricante(const String &dados) {   // Company ID do Bluetooth SIG, littl
 //   pub  = público, o de fábrica, nunca muda          est  = aleatório estático, só muda ao reiniciar
 //   rpa  = privado resolvível, troca a cada minutos   nrpa = privado não resolvível
 const char *tipoEndereco(BLEAdvertisedDevice &d) {
-  esp_ble_addr_type_t t = d.getAddressType();
+  auto t = d.getAddressType();   // esp_ble_addr_type_t no core 3.0.7, uint8_t no 3.3.x: auto serve aos dois
   if (t == BLE_ADDR_TYPE_PUBLIC || t == BLE_ADDR_TYPE_RPA_PUBLIC) return "pub";
   if (t == BLE_ADDR_TYPE_RPA_RANDOM) return "est";
   uint8_t topo = strtol(d.getAddress().toString().substring(0, 2).c_str(), nullptr, 16) >> 6;

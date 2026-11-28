@@ -4,7 +4,7 @@ FROM debian:bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl python3 python3-pip \
  && rm -rf /var/lib/apt/lists/* \
- && pip3 install --no-cache-dir --break-system-packages esptool==4.8.1 pyserial==3.5
+ && pip3 install --no-cache-dir --break-system-packages esptool==4.8.1 pyserial==3.5 platformio==6.1.16
 
 ARG ARDUINO_CLI_VERSION=1.1.1
 RUN curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh \

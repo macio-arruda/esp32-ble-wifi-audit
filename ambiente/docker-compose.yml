@@ -18,6 +18,16 @@ services:
     tty: true
     command: sh -c 'arduino-cli compile --fqbn "$$FQBN" --output-dir "build/$$SKETCH" "sketches/$$SKETCH"'
 
+  # Compila o firmware PlatformIO (firmware/ é irmão de ambiente/): docker compose run --rm pio run
+  pio:
+    image: mpes-esp32
+    working_dir: /proj/firmware
+    volumes:
+      - ..:/proj
+      - pio-cache:/root/.platformio
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
   # Página web com a saída da serial: docker compose up -d painel → http://localhost:8080
   painel:
     image: mpes-esp32
@@ -29,3 +39,6 @@ services:
     ports:
       - "8080:8080"
     command: python3 -u painel/servidor.py
+
+volumes:
+  pio-cache:   # cache do PlatformIO (plataforma espressif32), para não rebaixar a cada build
